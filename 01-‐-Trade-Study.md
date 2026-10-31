@@ -1,6 +1,6 @@
 # Robot Dog Trade Study
 
-Actuators, microcontrollers, real-time software, communication and timing, central computer and perception sensors for a quadruped robot written in plain C++, without ROS.
+Actuators, microcontrollers, real-time software, communication and timing, central computer, perception sensors and build tools for a quadruped robot written in plain C++, without ROS.
 
 **As of:** October 30, 2026
 **Prices:** USD, list or typical US retail, excluding shipping and sales tax. Memory shortages pushed many board prices up sharply in 2026, so confirm before you buy.
@@ -16,14 +16,15 @@ Actuators, microcontrollers, real-time software, communication and timing, centr
 6. Central computer and real-time software
 7. Communication and time sync
 8. Perception sensors
-9. Builds and budget
-10. Sources
+9. Build system and toolchain
+10. Hardware builds and budget
+11. Sources
 
 ---
 
 ## 1. Summary
 
-The plan uses one Teensy 4.1 per leg plus a fifth as a hub, a central computer running real-time Linux with plain C++, a depth camera on the nose and a 3D lidar on the back. All five Teensy boards talk to the computer over 100 Mbit Ethernet (UDP) through a small switch, and the hub sends a 1 kHz pulse on a separate sync wire so every leg samples at the same instant. The fastest loops stay in the motor drivers and microcontrollers; balance, gait and perception run on the computer.
+The plan uses one Teensy 4.1 per leg plus a fifth as a hub, a central computer running real-time Linux with plain C++, a depth camera on the nose and a 3D lidar on the back. All five Teensy boards talk to the computer over 100 Mbit Ethernet (UDP) through a small switch, and the hub sends a 1 kHz pulse on a separate sync wire so every leg samples at the same instant. The fastest loops stay in the motor drivers and microcontrollers; balance, gait and perception run on the computer. All the code, firmware included, builds with CMake and Ninja from one repository.
 
 | Layer | Pick | Cost | Runner-up |
 | --- | --- | --- | --- |
@@ -37,8 +38,9 @@ The plan uses one Teensy 4.1 per leg plus a fifth as a hub, a central computer r
 | Computer software | Ubuntu with PREEMPT_RT, plain C++20 | $0 | Xenomai 4 |
 | Depth camera | RealSense D435i | $351 | Orbbec Gemini 335 ($264) |
 | Lidar | Unitree L2 (3D, built-in IMU) | $419 | Livox Mid-360 ($979) |
+| Build system | CMake + Ninja, one preset for the computer and one for the Teensy boards | $0 | Meson; PlatformIO for the Teensy firmware |
 
-Build totals (section 9): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,049.03** premium.
+Hardware totals (section 10): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,049.03** premium.
 
 What changed after the price recheck:
 
@@ -197,7 +199,7 @@ Add one transceiver per CAN or RS-485 port, such as the $3.95 Adafruit CAN Pal [
 
 ### 5.3 RTOS for the microcontrollers
 
-**Pick:** start with bare-metal C++ on the Teensyduino core, using timer interrupts for the control loop. Move to Apache NuttX or FreeRTOS only if task juggling gets messy. NuttX has the most complete Teensy 4.1 port, including all three CAN buses.
+**Pick:** start with bare-metal C++ on the Teensyduino core, using timer interrupts for the control loop. Move to Apache NuttX or FreeRTOS only if task juggling gets messy. NuttX has the most complete Teensy 4.1 port, including all three CAN buses. Build the firmware with CMake rather than the Arduino IDE (section 9.3).
 
 | RTOS | License and cost | C++ | Teensy 4.1 support | Strengths for robotics / DSP | Weaknesses | Fit |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -435,7 +437,7 @@ static_assert(sizeof(JointState) == 9 && sizeof(JointCmd) == 10);
 static_assert(sizeof(LegState) == 55 && sizeof(LegCmd) == 40);
 ```
 
-The hub sends a similar packet with the body IMU, battery and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mbit/s each way per leg, roughly 1% of a 100 Mbit link.
+The hub sends a similar packet with the body IMU, battery and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mbit/s each way per leg, roughly 1% of a 100 Mbit link. Keep this header in one shared folder that both the Teensy and computer builds use (section 9.5).
 
 ### 7.3 Link options
 
@@ -895,7 +897,198 @@ Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [114]) and the D4
 
 ---
 
-## 9. Builds and budget
+## 9. Build system and toolchain
+
+CMake doesn't compile anything itself. You describe the build once in `CMakeLists.txt`, CMake turns it into build files for a back end such as Ninja or Make, and the back end runs the compiler: GCC or Clang for the computer, `arm-none-eabi-gcc` for the Teensy boards. So choosing Ninja or Make happens under CMake, while choosing Meson or Bazel would replace CMake.
+
+**Pick:** CMake with Ninja for both the computer and the Teensy boards, from one repository with one preset per target. Every tool in the pick is free. CMake 4.x is current, and 4.4 appeared around July 2026 [130]. CMake 4.0 removed support for projects that declare a minimum version below 3.5 [131], so start new files at `cmake_minimum_required(VERSION 3.28)` or newer; 3.28 is the first release with C++20 module support [132].
+
+### 9.1 Back ends CMake can drive
+
+CMake hands the actual compiling to a back end, which you choose with `-G` or the `generator` field in a preset. This table compares those back ends, to show why Ninja is the default choice and what you'd gain or lose with the others. Your `CMakeLists.txt` stays the same whichever you pick, so this choice is cheap to change later.
+
+**Pick:** Ninja.
+
+| Back end (`-G`) | Cost | Pros | Cons | Fit |
+| --- | --- | --- | --- | --- |
+| Ninja | Free (Apache 2.0) | Fastest builds, and fastest at checking that nothing changed. Uses all cores by default. One of the few back ends with C++20 module support (Ninja 1.11 or newer) [133]. Short, clean output. Since 2025 it can share build jobs with Make-based sub-builds [134] | Extra install (`apt install ninja-build`). `build.ninja` isn't meant to be read or edited. Using every core can run an 8 GB Jetson out of memory on heavy code like Eigen or Pinocchio, so limit it with `-j4` | ●●● |
+| Ninja Multi-Config | Free | Debug and Release builds in one folder. Also supports modules | `CMAKE_BUILD_TYPE` is ignored and you must pass `--config` on every build. A bit more to learn | ●●○ |
+| Unix Makefiles (GNU Make) | Free (GPL-3.0) | Installed everywhere. Familiar. Lets you build from any subfolder | Slower, especially when checking for changes. You must remember `-j`. No C++20 module support. Noisy output | ●●○ |
+| Visual Studio 2022 / 2026 (MSBuild) | Community edition free for individuals; paid editions for companies | Best Windows debugger. Debug and Release in one solution. Supports modules | Windows only. Doesn't fit Jetson or Teensy builds. Slower than Ninja | ●○○ |
+| FASTBuild (new in CMake 4.2 [135]) | Free | Built-in caching and builds spread across several machines | Brand new in CMake. Small Linux user base | ●○○ |
+| Xcode | Free, macOS only | Native on macOS | Mac only. Useless for Jetson or Teensy | ✗ |
+| Windows Make variants (MinGW, MSYS, NMake, JOM, Watcom) | Free | Work with older Windows toolchains | Slow. Legacy. Ninja does the same job better on Windows | ✗ |
+| Green Hills MULTI | Commercial, quote only | Certified commercial embedded toolchain | Expensive. Nothing on the robot needs it | ✗ |
+| "Extra" IDE generators (CodeBlocks, Eclipse CDT4, CodeLite, Kate, Sublime) | Free (part of CMake) | Generate project files for those editors | Deprecated. Use `compile_commands.json` instead, which every editor reads | ✗ |
+
+You can also swap the `ninja` program for another that reads the same files: samurai (a small C rewrite), n2 (Rust, by Ninja's original author) or siso (Google's, built for remote execution). None of them gains you much here.
+
+### 9.2 CMake and the tools that could replace it
+
+This table puts CMake next to the tools you could use instead of it. Each row is the build file you would write in place of `CMakeLists.txt`, with CMake in the first row as the baseline, so you can see what switching would gain or cost. For this robot, the deciding factor is that nearly every library you'll use already ships CMake support. Unlike the back-end choice, switching here later means rewriting all your build files.
+
+**Pick:** CMake.
+
+| Tool | You write it in | License and cost | Pros | Cons | Fit |
+| --- | --- | --- | --- | --- | --- |
+| CMake | CMake language (`CMakeLists.txt`) | BSD-3-Clause, $0 | The standard for C++. Eigen, OSQP, Pinocchio, librealsense and OpenCV all ship CMake packages, so `find_package` just works. Drives every back end in section 9.1. Cross-compiles with toolchain files for both the Teensy and the Jetson. Presets, tests (CTest) and packaging (CPack) built in. Supported by every C++ editor. Zephyr, ESP-IDF and the Pico SDK use it too | The language is awkward: everything is a string, scoping is confusing, and generator expressions are hard to read. Many tutorials teach the outdated global-variable style instead of modern per-target settings. Error messages can be cryptic. Two steps (configure, then build). One compiler per build folder. No package manager of its own. Old projects break as versions move on (4.0 dropped minimum versions below 3.5) | ●●● |
+| Meson | Its own simple language | Apache 2.0, $0 | Cleanest syntax. Runs on Ninja. Good cross-compile files and sensible defaults | Smaller ecosystem. Most of your libraries ship CMake packages, not Meson | ●●○ |
+| Bazel | Starlark (Python-like) | Apache 2.0, $0 | Fully reproducible builds. Shared remote cache. Scales to huge codebases with many languages | Steep learning curve and heavy to run. Embedded cross-compiling is hard. Libraries need Bazel build files | ●○○ |
+| Buck2 | Starlark | MIT or Apache 2.0, $0 | Very fast. Remote execution | Small community outside Meta. Few embedded examples | ●○○ |
+| SCons | Python | MIT, $0 | Real Python scripts. Precise rebuild checks. PlatformIO runs on it | Slow on big projects. Few libraries ship SCons files | ●○○ |
+| xmake | Lua | Apache 2.0, $0 | Package manager built in. Easy setup. Can export CMake files and `compile_commands.json` | Smaller community. Few libraries ship xmake files, though its package manager can build CMake-based ones | ●○○ |
+| build2 | Its own language | MIT, $0 | Build and package manager in one. Early C++20 module support | Small ecosystem. Unusual concepts | ●○○ |
+| Premake | Lua | BSD-3-Clause, $0 | Generates Visual Studio, Xcode and Make projects. Popular in game development | No install or test steps. Ninja only through an add-on. Premake 5 has been in beta for years | ●○○ |
+| waf | Python | BSD, $0 | Builds ArduPilot's flight-controller firmware | Niche. Small community | ●○○ |
+| tup | Its own language | Open source, $0 | Very fast, always-correct rebuilds | Niche. Needs a filesystem driver (FUSE) on Linux | ●○○ |
+| Hand-written Makefile | Make | GPL-3.0 (GNU Make), $0 | Total control. PJRC's own Teensy build uses one | You maintain flags, dependency tracking and portability yourself. Gets messy as it grows | ●○○ |
+| GN | Its own language | BSD-3-Clause, $0 | Very fast. Builds Chromium | Designed for Google's codebases. Awkward elsewhere | ✗ |
+| Autotools (`./configure && make`) | Shell and m4 | GPL, $0 | Classic everywhere on Unix | Arcane. Slow. Poor on Windows | ✗ |
+| qmake / Qbs | Their own languages | Free with Qt | Qt projects | Qt 6 moved to CMake | ✗ |
+
+Pants and Please also exist, but they're monorepo tools with weak C++ support.
+
+### 9.3 Building the Teensy firmware
+
+The Teensy firmware needs a different compiler (`arm-none-eabi-gcc`) and PJRC's Teensy core library, which is packaged for the Arduino IDE rather than for CMake. This table compares the ways to build and flash it. Each option is judged mainly on how well it sits next to the CMake project for the computer, so both sides can share the same packet headers.
+
+**Pick:** a CMake toolchain file with teensy-cmake-macros, flashed with `teensy_loader_cli`.
+
+| Option | Build system inside | License and cost | Pros | Cons | Fit with CMake |
+| --- | --- | --- | --- | --- | --- |
+| CMake toolchain file + teensy-cmake-macros [136], flashed with teensy_loader_cli [137] | CMake + Ninja | MIT and GPL-3.0, $0 | Same tools and editor as the computer. Shares `packets.hpp` directly. Easy to automate. Tested on Teensy 4.1; needs CMake 3.24 or newer. Writes the `.hex` file for you | Community-maintained. By default it builds a pinned fork of the Teensy core (`newdigate/teensy-cores`), so you track core versions yourself. Arduino libraries are imported one by one. No upload step, so add a `teensy_loader_cli` target (section 9.5) | ●●● |
+| PlatformIO | SCons | Apache 2.0, $0 | Supports Teensy 4.1 [138]. Downloads the compiler for you. Library manager and unit tests | A second build system next to CMake: the Teensy code builds with `pio`, not `cmake`, so the two sides don't share one build | ●●○ |
+| Arduino IDE 2 / arduino-cli + Teensyduino | Arduino builder | AGPL-3.0 / GPL-3.0, $0 | Official path. Every Teensy library works. Easiest start | Sketch-folder layout. Hard to share code with the computer project. Weak for tests | ●○○ |
+| PJRC's Makefile in the Teensy core | Make | Free | Official. Simple. Used as the base for scripted Teensy builds [139] | Not CMake. You manage libraries | ●○○ |
+| Zephyr `west` | CMake + Ninja | Apache 2.0, $0 | CMake-based already | Thin Teensy port [33] (no CAN out of the box) | ●○○ |
+| NuttX | Make | Apache 2.0, $0 | Full Teensy port with CAN [31] | Its own build world, separate from your project | ●○○ |
+
+### 9.4 Tools that plug into CMake
+
+These aren't build systems; they're add-ons that make a CMake project faster to build, easier to navigate and easier to test. The table shows what each one adds so you can pick the few worth turning on from day one.
+
+**Pick:** ccache, presets, `compile_commands.json` and CTest from day one.
+
+| Tool | What it does | License and cost | Pros | Cons |
+| --- | --- | --- | --- | --- |
+| ccache / sccache | Cache compiler output | GPL-3.0 / Apache 2.0, $0 | Rebuilds after a clean drop from minutes to seconds. Turn on with `CMAKE_CXX_COMPILER_LAUNCHER=ccache` | Uses disk space. The build fails if the preset names ccache and it isn't installed |
+| mold / lld | Faster linkers | MIT / Apache 2.0, $0 | Much faster links on the computer | Not used for the Teensy (keep GNU ld and the linker script) |
+| CMakePresets.json | Saved configurations | Part of CMake, $0 | One command per target. Read by VS Code, CLion and CI | Another file to keep current |
+| FetchContent / CPM.cmake | Download dependencies at configure time | Part of CMake / MIT, $0 | Built in (CPM is a thin wrapper). Versions pinned in your repository | Slower first configure. Needs network access the first time |
+| vcpkg / Conan | Package managers | MIT, $0 | Prebuilt binaries for many libraries | Extra tool. Embedded support is weaker |
+| `compile_commands.json` + clangd | Code navigation | Part of CMake / Apache 2.0, $0 | Works in any editor. Turn on with `CMAKE_EXPORT_COMPILE_COMMANDS=ON` | None worth mentioning |
+| CTest | Test runner built into CMake | Part of CMake, $0 | Runs unit tests for the controller math on the computer | Hardware tests still need your own setup |
+| Editors: VS Code + CMake Tools, CLion, Qt Creator | Where you write and debug code | VS Code and Qt Creator $0; CLion free for non-commercial use since May 2025 [140], paid for commercial use | All three read CMake projects and presets directly | CLion needs a paid license if this becomes a product |
+
+### 9.5 Project setup
+
+One repository holds both sides. CMake uses one compiler per build folder, so the computer code (GCC or Clang) and the Teensy firmware (`arm-none-eabi-gcc`) are two presets that build into separate folders. The packet structs from section 7.2 live in `common/`, which both sides link, so a change to a packet can never reach only one side. Build natively on the Jetson at first; cross-compiling from a laptop is faster but fiddly to set up.
+
+```text
+robot-dog/
+├── CMakePresets.json        # "pc" and "teensy" presets, both on Ninja
+├── CMakeLists.txt           # shared code, then pc/ or firmware/
+├── cmake/teensy41.cmake     # toolchain file for arm-none-eabi-gcc
+├── common/packets.hpp       # structs from section 7.2, used by both sides
+├── firmware/                # leg and hub Teensy code
+└── pc/                      # estimator, controller, perception
+```
+
+`CMakePresets.json`:
+
+```json
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "pc", "generator": "Ninja", "binaryDir": "build/pc",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release",
+                          "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+                          "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" } },
+    { "name": "teensy", "generator": "Ninja", "binaryDir": "build/teensy",
+      "toolchainFile": "cmake/teensy41.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
+  ],
+  "buildPresets": [
+    { "name": "pc", "configurePreset": "pc" },
+    { "name": "teensy", "configurePreset": "teensy" }
+  ]
+}
+```
+
+`cmake/teensy41.cmake`, adapted from teensy-cmake-macros:
+
+```cmake
+set(TEENSY_VERSION 41 CACHE STRING "Teensy version" FORCE)
+set(CPU_CORE_SPEED 600000000 CACHE STRING "CPU core speed in Hz" FORCE)
+set(CMAKE_EXE_LINKER_FLAGS "--specs=nano.specs" CACHE INTERNAL "")
+set(COMPILERPATH "/usr/bin/")   # folder holding arm-none-eabi-gcc; edit for your machine
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_C_COMPILER   ${COMPILERPATH}arm-none-eabi-gcc)
+set(CMAKE_CXX_COMPILER ${COMPILERPATH}arm-none-eabi-g++)
+set(CMAKE_CXX_LINK_EXECUTABLE "${CMAKE_C_COMPILER} <FLAGS> <CMAKE_CXX_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+```
+
+Top-level `CMakeLists.txt`:
+
+```cmake
+cmake_minimum_required(VERSION 3.28)
+project(robot_dog LANGUAGES C CXX)
+
+# Packet structs and other code both sides share
+add_library(common INTERFACE)
+target_include_directories(common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
+
+if(CMAKE_CROSSCOMPILING)          # "teensy" preset
+  add_subdirectory(firmware)
+else()                            # "pc" preset
+  add_subdirectory(pc)
+endif()
+```
+
+`pc/CMakeLists.txt`:
+
+```cmake
+add_executable(controller main.cpp)
+target_link_libraries(controller PRIVATE common)
+target_compile_features(controller PRIVATE cxx_std_20)
+```
+
+`firmware/CMakeLists.txt`, with a target that flashes a leg:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(teensy_cmake_macros
+  GIT_REPOSITORY https://github.com/newdigate/teensy-cmake-macros
+  GIT_TAG        917062ee01a2f38ac1973f51e0600d01f6a88726)   # pinned; update on purpose
+FetchContent_MakeAvailable(teensy_cmake_macros)
+include(${teensy_cmake_macros_SOURCE_DIR}/CMakeLists.include.txt)
+
+import_arduino_library(cores ${teensy_cores_SOURCE_DIR}/teensy4 avr util)
+
+teensy_add_executable(leg_firmware leg_main.cpp)     # makes leg_firmware.elf and .hex
+teensy_target_link_libraries(leg_firmware cores)
+target_link_libraries(leg_firmware.elf common)       # shared packets.hpp
+
+add_custom_target(upload_leg
+  COMMAND teensy_loader_cli --mcu=TEENSY41 -w -v leg_firmware.hex
+  DEPENDS leg_firmware.elf)
+```
+
+Add the hub firmware the same way, with its own executable and upload target. Day to day:
+
+```sh
+cmake --preset pc     && cmake --build --preset pc          # computer code
+cmake --preset teensy && cmake --build --preset teensy      # all Teensy firmware
+cmake --build --preset teensy --target upload_leg           # flash one leg over USB
+```
+
+These files were test-built on October 30, 2026, with CMake 3.28, Ninja 1.11, ccache 4.9 and Ubuntu's `arm-none-eabi-gcc` 13.2. The computer preset built and ran, and the Teensy preset built a working `.hex` from the Teensy core, which `teensy_loader_cli` 2.3 accepted for `--mcu=TEENSY41`. Flashing a real board wasn't tested.
+
+---
+
+## 10. Hardware builds and budget
 
 | Part | Budget (desktop-size dog) | Recommended | Premium |
 | --- | --- | --- | --- |
@@ -911,15 +1104,15 @@ Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [114]) and the D4
 
 Not included: battery, frame, feet and foot-contact sensors, actuator-bus transceivers (about $4–13 each, 4–8 per dog), Ethernet patch cables, a DC-DC supply for the switch, connectors and wiring. The premium IMU is converted from £407.55 at about $1.33 per pound.
 
-All software in this plan is free: Teensyduino or NuttX on the microcontrollers; PREEMPT_RT Linux, GCC or Clang, the sensor SDKs and the libraries in section 6.5 on the computer.
+All software in this plan is free: the Teensy core or NuttX on the microcontrollers; PREEMPT_RT Linux, GCC or Clang, the sensor SDKs and the libraries in section 6.5 on the computer; CMake, Ninja and the other build tools in section 9. The one exception is CLion, which needs a paid license for commercial use.
 
 ---
 
-## 10. Sources
+## 11. Sources
 
 Numbers in square brackets throughout this README, such as [1], point to the sources below. Each address is written out in full so it opens from any Markdown viewer. Prices were checked between October 29 and 30, 2026.
 
-### 10.1 Actuators and motor drivers
+### 11.1 Actuators and motor drivers
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -935,7 +1128,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 10 | moteus r4.11 (mjbots store) | $59 sale price, supply range and current | https://m.reach.dog/shop/mjbots-robotic-systems/products/moteus-r4-11 |
 | 11 | ODrive S1 (ODrive Robotics) | $149 price, supply range and current | https://shop.odriverobotics.com/products/odrive-s1 |
 
-### 10.2 Microcontrollers and IMUs
+### 11.2 Microcontrollers and IMUs
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -959,7 +1152,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 29 | MTi-3 development kit (RS Components) | £407.55 price | https://uk.rs-online.com/web/p/sensor-development-tools/2614472 |
 | 30 | MTi-630 development kit (Cytech Systems) | About $1,619 reference price | https://www.cytechsystems.com/de/product/mti-630-dk |
 
-### 10.3 Microcontroller RTOS
+### 11.3 Microcontroller RTOS
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -973,7 +1166,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 38 | embOS price list (SEGGER) | $4,980 and $7,480 per core and compiler | https://www.segger.com/pricelist-embos.html |
 | 39 | Mbed (Wikipedia) | End of life in July 2026 | https://en.wikipedia.org/wiki/Mbed |
 
-### 10.4 Central computers
+### 11.4 Central computers
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -992,7 +1185,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 52 | PYNQ-Z2 overview (Notebookcheck) | Two Cortex-A9 cores at 650 MHz, Zynq-7020 | https://www.notebookcheck.net/TUL-PYNQ-Z2-An-Arduino-and-Raspberry-Pi-compatible-Xilinx-Zynq-C7Z020-based-PYNQ-development-board.426529.0.html |
 | 53 | Jetson AGX Thor dev kit (Electronics-Lab) | 40–130 W power range | https://www.electronics-lab.com/get-nvidia-jetson-agx-thor-developer-kit-at-just-3499-with-2070-tflops-ai-performance-for-edge-ai-and-robotics/ |
 
-### 10.5 Real-time software and libraries
+### 11.5 Real-time software and libraries
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -1023,7 +1216,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 78 | mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
 | 79 | Cheetah-Software (GitHub (MIT Biomimetics)) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
 
-### 10.6 Communication links
+### 11.6 Communication links
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -1041,7 +1234,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 91 | EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
 | 92 | SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
 
-### 10.7 Time synchronization
+### 11.7 Time synchronization
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -1054,7 +1247,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 99 | IEEE1588 (PTP) features (GitHub) | QNEthernet's IEEE 1588 API is unreleased | https://github.com/ssilverman/QNEthernet/discussions/71 |
 | 100 | Time synchronization guide (Livox wiki) | GPS pulse-per-second wiring | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html |
 
-### 10.8 Depth cameras
+### 11.8 Depth cameras
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -1073,7 +1266,7 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 113 | Arducam ToF camera (Arducam) | $49.99 price, 240×180 depth | https://www.arducam.com/blog/?p=88487 |
 | 114 | RealSense D457 (Switch Science) | $499 list price | https://www.switch-science.com/collections/intel/products/8712 |
 
-### 10.9 Lidars
+### 11.9 Lidars
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
@@ -1092,3 +1285,19 @@ Numbers in square brackets throughout this README, such as [1], point to the sou
 | 127 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
 | 128 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
 | 129 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
+
+### 11.10 Build system and toolchain
+
+| # | Source | What it confirms | Link |
+| --- | --- | --- | --- |
+| 130 | CMake 4.4.0 release tracking (Red Hat Bugzilla) | CMake 4.4.0 released, July 2026 | https://bugzilla.redhat.com/show_bug.cgi?id=2452239 |
+| 131 | CMake 4.0.0 announcement (CMake Discourse) | Minimum versions below 3.5 no longer supported, March 2025 | https://discourse.cmake.org/t/cmake-4-0-0-available-for-download/13846 |
+| 132 | CMake 3.28.0 announcement (Kitware) | C++20 modules supported from 3.28 with Ninja and Visual Studio | https://www.kitware.com/cmake-3-28-0-available-for-download/ |
+| 133 | cmake-cxxmodules manual (CMake) | Generators and compilers that support modules; Ninja 1.11 or newer | https://cmake.org/cmake/help/git-stage/_sources/manual/cmake-cxxmodules.7.rst.txt |
+| 134 | Ninja merges jobserver support (TheBrokenRail) | Ninja shares build jobs with Make, 2025 | https://thebrokenrail.com/2025/06/30/ninja-jobserver.html |
+| 135 | CMake 4.2 release notes (CMake) | FASTBuild and Visual Studio 2026 generators added | https://cmake.org/cmake/help/v4.2/release/4.2.html |
+| 136 | teensy-cmake-macros (GitHub) | MIT license, tested on Teensy 4.1, CMake 3.24 or newer | https://www.github.com/newdigate/teensy-cmake-macros |
+| 137 | teensy-loader-cli package (MSYS2) | GPL-3.0 license, version 2.3, PJRC upstream | https://packages.msys2.org/base/mingw-w64-teensy-loader-cli |
+| 138 | Teensy 4.1 board (PlatformIO docs) | PlatformIO supports Teensy 4.1 | https://docs.platformio.org/en/latest/boards/teensy/teensy41.html |
+| 139 | Reproducible development environment for Teensy (kummerlaender.eu) | Make-based Teensy core build and command-line flashing | https://blog.kummerlaender.eu/article/reproducible_development_environment_teensy/ |
+| 140 | CLion is now free for non-commercial use (JetBrains) | CLion free for non-commercial use, May 2025 | https://blog.jetbrains.com/clion/2025/05/clion-is-now-free-for-non-commercial-use/ |
