@@ -956,122 +956,122 @@ All software in this plan is free: Teensyduino or NuttX on the microcontrollers;
 
 ## 10. Sources
 
-Every price and spec in the tables above links to its own source. These are the main references, grouped by topic. Prices were checked between October 29 and 30, 2026.
+Every price and spec in the tables above links to its own source. These are the main references, grouped by topic, with each address written out in full so it opens from any Markdown viewer. Prices were checked between October 29 and 30, 2026.
 
 ### 10.1 Actuators and motor drivers
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[GO-M8010-6 store page](https://shop.unitree.com/products/go1-motor)](https://shop.unitree.com/products/go1-motor) | Unitree | $369 price, backordered |
-| [[GO-M8010-6 specs](https://servodatabase.com/servo/unitree/go-m8010-6)](https://servodatabase.com/servo/unitree/go-m8010-6) | ServoDatabase | 23.7 N·m peak torque |
-| [[Robot-dog motors](https://www.cubemars.com/categorys/robot-dog-motor)](https://www.cubemars.com/categorys/robot-dog-motor) | CubeMars | AK-series prices, peak torque and mass |
-| [[GIM8108-8 gearmotor](https://openelab.com/products/steadywin-gim8108-8-gearmotor-robotics)](https://openelab.com/products/steadywin-gim8108-8-gearmotor-robotics) | OpenELAB | SteadyWin price, torque, mass and gearing |
-| [[moteus r4.11](https://m.reach.dog/shop/mjbots-robotic-systems/products/moteus-r4-11)](https://m.reach.dog/shop/mjbots-robotic-systems/products/moteus-r4-11) | mjbots store | $59 sale price, supply range and current |
-| [[ODrive S1](https://shop.odriverobotics.com/products/odrive-s1)](https://shop.odriverobotics.com/products/odrive-s1) | ODrive Robotics | $149 price, supply range and current |
+| GO-M8010-6 store page (Unitree) | $369 price, backordered | https://shop.unitree.com/products/go1-motor |
+| GO-M8010-6 specs (ServoDatabase) | 23.7 N·m peak torque | https://servodatabase.com/servo/unitree/go-m8010-6 |
+| Robot-dog motors (CubeMars) | AK-series prices, peak torque and mass | https://www.cubemars.com/categorys/robot-dog-motor |
+| GIM8108-8 gearmotor (OpenELAB) | SteadyWin price, torque, mass and gearing | https://openelab.com/products/steadywin-gim8108-8-gearmotor-robotics |
+| moteus r4.11 (mjbots store) | $59 sale price, supply range and current | https://m.reach.dog/shop/mjbots-robotic-systems/products/moteus-r4-11 |
+| ODrive S1 (ODrive Robotics) | $149 price, supply range and current | https://shop.odriverobotics.com/products/odrive-s1 |
 
 ### 10.2 Microcontrollers and IMUs
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Teensy 4.1](https://www.pjrc.com/store/teensy41.html)](https://www.pjrc.com/store/teensy41.html) | PJRC | Teensy 4.1 specs: CAN, UARTs, Ethernet |
-| [[Nucleo-H753ZI](https://estore.st.com/en/products/evaluation-tools/product-evaluation-tools/mcu-mpu-eval-tools/stm32-mcu-mpu-eval-tools/stm32-nucleo-boards/nucleo-h753zi.html)](https://estore.st.com/en/products/evaluation-tools/product-evaluation-tools/mcu-mpu-eval-tools/stm32-mcu-mpu-eval-tools/stm32-nucleo-boards/nucleo-h753zi.html) | STMicroelectronics | $27.59 price |
-| [[MIMXRT1170-EVK](https://www.nxp.jp/MIMXRT1170-EVK)](https://www.nxp.jp/MIMXRT1170-EVK) | NXP | $182.85 price |
-| [[BNO085 breakout](https://www.adafruit.com/products/4754)](https://www.adafruit.com/products/4754) | Adafruit | $29.50 price |
-| [[MTi-3 development kit](https://uk.rs-online.com/web/p/sensor-development-tools/2614472)](https://uk.rs-online.com/web/p/sensor-development-tools/2614472) | RS Components | £407.55 price |
+| Teensy 4.1 (PJRC) | Teensy 4.1 specs: CAN, UARTs, Ethernet | https://www.pjrc.com/store/teensy41.html |
+| Nucleo-H753ZI (STMicroelectronics) | $27.59 price | https://estore.st.com/en/products/evaluation-tools/product-evaluation-tools/mcu-mpu-eval-tools/stm32-mcu-mpu-eval-tools/stm32-nucleo-boards/nucleo-h753zi.html |
+| MIMXRT1170-EVK (NXP) | $182.85 price | https://www.nxp.jp/MIMXRT1170-EVK |
+| BNO085 breakout (Adafruit) | $29.50 price | https://www.adafruit.com/products/4754 |
+| MTi-3 development kit (RS Components) | £407.55 price | https://uk.rs-online.com/web/p/sensor-development-tools/2614472 |
 
 ### 10.3 Microcontroller RTOS
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Teensy 4.x board docs](https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html)](https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html) | Apache NuttX | Board configs, CAN on all 3 ports, 10 µs tickless mode |
-| [[freertos-teensy](https://www.github.com/tsandmann/freertos-teensy)](https://www.github.com/tsandmann/freertos-teensy) | GitHub | FreeRTOS port for Teensy |
-| [[Teensy 4 board](https://docs.zephyrproject.org/3.7.0/boards/pjrc/teensy4/doc/index.html)](https://docs.zephyrproject.org/3.7.0/boards/pjrc/teensy4/doc/index.html) | Zephyr Project | Peripherals enabled on the Teensy |
-| [[ThreadX FAQ](https://threadx.io/faq/)](https://threadx.io/faq/) | Eclipse Foundation | MIT license |
-| [[License header (chlicense.h)](https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html)](https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html) | ChibiOS | Zero-cost license for up to 500 cores |
-| [[embOS price list](https://www.segger.com/pricelist-embos.html)](https://www.segger.com/pricelist-embos.html) | SEGGER | $4,980 and $7,480 per core and compiler |
-| [[Mbed](https://en.wikipedia.org/wiki/Mbed)](https://en.wikipedia.org/wiki/Mbed) | Wikipedia | End of life in July 2026 |
-| [[Zephyr vs FreeRTOS in 2026](https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/)](https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/) | Hubble | Ecosystem and learning-curve comparison |
+| Teensy 4.x board docs (Apache NuttX) | Board configs, CAN on all 3 ports, 10 µs tickless mode | https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html |
+| freertos-teensy (GitHub) | FreeRTOS port for Teensy | https://www.github.com/tsandmann/freertos-teensy |
+| Teensy 4 board (Zephyr Project) | Peripherals enabled on the Teensy | https://docs.zephyrproject.org/3.7.0/boards/pjrc/teensy4/doc/index.html |
+| ThreadX FAQ (Eclipse Foundation) | MIT license | https://threadx.io/faq/ |
+| License header (chlicense.h) (ChibiOS) | Zero-cost license for up to 500 cores | https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html |
+| embOS price list (SEGGER) | $4,980 and $7,480 per core and compiler | https://www.segger.com/pricelist-embos.html |
+| Mbed (Wikipedia) | End of life in July 2026 | https://en.wikipedia.org/wiki/Mbed |
+| Zephyr vs FreeRTOS in 2026 (Hubble) | Ecosystem and learning-curve comparison | https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/ |
 
 ### 10.4 Real-time computing
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Real-time officially comes to Linux](https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/)](https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/) | eeNews Europe | PREEMPT_RT in mainline Linux since 6.12 |
-| [[Real-time Ubuntu](https://ubuntu.com/real-time?format=md)](https://ubuntu.com/real-time?format=md) | Canonical | `apt install ubuntu-realtime` on Ubuntu 26.04 |
-| [[Xenomai 4 overview](https://v4.xenomai.org/overview/)](https://v4.xenomai.org/overview/) | Xenomai project | EVL dual-kernel design |
-| [[Xenomai 4 on Edge2](https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912)](https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912) | Khadas forum | 7.7 µs worst-case latency on an RK3588 board |
-| [[PREEMPT_RT on Jetson](https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/)](https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/) | Seeed Studio wiki | Prebuilt real-time kernel packages |
-| [[QNX Everywhere](https://blackberry.qnx.com/en/products/qnx-everywhere)](https://blackberry.qnx.com/en/products/qnx-everywhere) | BlackBerry QNX | Free QNX for non-commercial use |
+| Real-time officially comes to Linux (eeNews Europe) | PREEMPT_RT in mainline Linux since 6.12 | https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/ |
+| Real-time Ubuntu (Canonical) | `apt install ubuntu-realtime` on Ubuntu 26.04 | https://ubuntu.com/real-time?format=md |
+| Xenomai 4 overview (Xenomai project) | EVL dual-kernel design | https://v4.xenomai.org/overview/ |
+| Xenomai 4 on Edge2 (Khadas forum) | 7.7 µs worst-case latency on an RK3588 board | https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912 |
+| PREEMPT_RT on Jetson (Seeed Studio wiki) | Prebuilt real-time kernel packages | https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/ |
+| QNX Everywhere (BlackBerry QNX) | Free QNX for non-commercial use | https://blackberry.qnx.com/en/products/qnx-everywhere |
 
 ### 10.5 Central computers
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Jetson price increases](https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html)](https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html) | Notebookcheck | Jetson prices since July 2026 |
-| [[Orin Nano 2 announcement](https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics)](https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics) | RTTNews | Orin Nano 2 ships in the first half of 2027 |
-| [[Raspberry Pi price changes](https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50)](https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50) | Phoronix | Pi 5 prices as of October 1, 2026 |
-| [[LattePanda search](https://www.dfrobot.com/search-Lattepanda.html)](https://www.dfrobot.com/search-Lattepanda.html) | DFRobot | LattePanda prices and stock |
-| [[Kria KR260 starter kit](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html)](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html) | AMD | KR260 price and cores |
-| [[PYNQ-Z2](https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html)](https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html) | AMD | PYNQ-Z2 board |
+| Jetson price increases (Notebookcheck) | Jetson prices since July 2026 | https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html |
+| Orin Nano 2 announcement (RTTNews) | Orin Nano 2 ships in the first half of 2027 | https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics |
+| Raspberry Pi price changes (Phoronix) | Pi 5 prices as of October 1, 2026 | https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50 |
+| LattePanda search (DFRobot) | LattePanda prices and stock | https://www.dfrobot.com/search-Lattepanda.html |
+| Kria KR260 starter kit (AMD) | KR260 price and cores | https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html |
+| PYNQ-Z2 (AMD) | PYNQ-Z2 board | https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html |
 
 ### 10.6 Communication links
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Ethernet Kit for Teensy 4.1](https://pjrc.com/store/ethernet_kit.html)](https://pjrc.com/store/ethernet_kit.html) | PJRC | $3.90 jack kit |
-| [[Ethernet Kit for Teensy 4.1](https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html)](https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html) | SparkFun | $9.95 alternative, in stock |
-| [[TL-SG108S deal](https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon)](https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon) | Slickdeals | $24.99 list, $17.49 on sale |
-| [[QNEthernet](https://github.com/ssilverman/QNEthernet)](https://github.com/ssilverman/QNEthernet) | GitHub | Raw Ethernet frames; AGPL-3.0 license |
-| [[Raspberry Pi to Teensy serial guide](https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide)](https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide) | Industrial Monitor Direct | Teensy 4.x UARTs: 5 Mbaud reliable, 6 Mbaud marginal |
-| [[MAX3491](https://www.analog.com/en/products/max3491.html)](https://www.analog.com/en/products/max3491.html) | Analog Devices | 10 Mbps RS-485 transceiver, $2.96 at 1,000 units |
-| [[Transceiver Breakout - RS-485](https://www.sparkfun.com/sparkfun-transceiver-breakout-rs-485.html)](https://www.sparkfun.com/sparkfun-transceiver-breakout-rs-485.html) | SparkFun | $12.50 half-duplex board |
-| [[CAN Pal](https://www.adafruit.com/product/5708)](https://www.adafruit.com/product/5708) | Adafruit | $3.95 transceiver, CAN-FD to 5 Mbit/s |
-| [[2-channel CAN-FD HAT](https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/)](https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/) | PiShop.us | $54.95 Waveshare HAT |
-| [[CANable 2.0](https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0)](https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0) | Openlight Labs store | $35 USB adapter; CAN-FD in beta |
-| [[PCAN-USB FD](https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter)](https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter) | PHYTools store | $347 USB adapter |
-| [[Sabrent 7-port hub deal](https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping)](https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping) | Slickdeals | $45 list, $29.99 on sale |
-| [[EtherCAT](https://en.wikipedia.org/wiki/EtherCAT)](https://en.wikipedia.org/wiki/EtherCAT) | Wikipedia | Cycle times and clock-sync jitter |
-| [[EasyCAT shield](https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield)](https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield) | TinyTronics | €59.50 ex VAT, €72 incl. VAT |
-| [[SOEM](https://rt-labs.com/product/soem/)](https://rt-labs.com/product/soem/) | RT-Labs | GPLv3 and commercial license terms |
+| Ethernet Kit for Teensy 4.1 (PJRC) | $3.90 jack kit | https://pjrc.com/store/ethernet_kit.html |
+| Ethernet Kit for Teensy 4.1 (SparkFun) | $9.95 alternative, in stock | https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html |
+| TL-SG108S deal (Slickdeals) | $24.99 list, $17.49 on sale | https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon |
+| QNEthernet (GitHub) | Raw Ethernet frames; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
+| Raspberry Pi to Teensy serial guide (Industrial Monitor Direct) | Teensy 4.x UARTs: 5 Mbaud reliable, 6 Mbaud marginal | https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide |
+| MAX3491 (Analog Devices) | 10 Mbps RS-485 transceiver, $2.96 at 1,000 units | https://www.analog.com/en/products/max3491.html |
+| Transceiver Breakout - RS-485 (SparkFun) | $12.50 half-duplex board | https://www.sparkfun.com/sparkfun-transceiver-breakout-rs-485.html |
+| CAN Pal (Adafruit) | $3.95 transceiver, CAN-FD to 5 Mbit/s | https://www.adafruit.com/product/5708 |
+| 2-channel CAN-FD HAT (PiShop.us) | $54.95 Waveshare HAT | https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/ |
+| CANable 2.0 (Openlight Labs store) | $35 USB adapter; CAN-FD in beta | https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0 |
+| PCAN-USB FD (PHYTools store) | $347 USB adapter | https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter |
+| Sabrent 7-port hub deal (Slickdeals) | $45 list, $29.99 on sale | https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping |
+| EtherCAT (Wikipedia) | Cycle times and clock-sync jitter | https://en.wikipedia.org/wiki/EtherCAT |
+| EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
+| SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
 
 ### 10.7 Time synchronization
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[Teensy 4.1 thread](https://lists.febo.com/pipermail/time-nuts_lists.febo.com/2020-May/100339.html)](https://lists.febo.com/pipermail/time-nuts_lists.febo.com/2020-May/100339.html) | time-nuts mailing list | IEEE 1588 timestamping on Teensy 4.1 |
-| [[IEEE1588 (PTP) features](https://github.com/ssilverman/QNEthernet/discussions/71)](https://github.com/ssilverman/QNEthernet/discussions/71) | GitHub | QNEthernet's IEEE 1588 API is unreleased |
-| [[flexPTP](https://www.github.com/epagris/flexPTP)](https://www.github.com/epagris/flexPTP) | GitHub | Microcontroller PTP better than 100 ns |
-| [[Mid-360 specs](https://www.livoxtech.com/jp/mid-360/specs)](https://www.livoxtech.com/jp/mid-360/specs) | Livox | PTPv2 and GPS time sync |
-| [[Time synchronization guide](https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html)](https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html) | Livox wiki | GPS pulse-per-second wiring |
-| [[GPS Breakout - NEO-M9N](https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html)](https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html) | SparkFun | $76.50 price, 30 ns pulse accuracy |
-| [[GPSDO price list](https://www.batronix.com/shop/frequency-references/GPSDO/index.html)](https://www.batronix.com/shop/frequency-references/GPSDO/index.html) | Batronix | Leo Bodnar GPSDOs, €155–399 net |
-| [[CSAC SA65](https://www.microchip.com/en-us/product/csac-sa65)](https://www.microchip.com/en-us/product/csac-sa65) | Microchip | Chip-scale atomic clock, quote only |
-| [[Low-noise chip-scale atomic clock](https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/)](https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/) | GPS World | SA65 drift and power draw |
-| [[Atomic clock on a chip, only $1500](https://www.febo.com/pipermail/time-nuts/2011-June/057595.html)](https://www.febo.com/pipermail/time-nuts/2011-June/057595.html) | time-nuts mailing list | First chip-scale atomic clock price, 2011 |
+| Teensy 4.1 thread (time-nuts mailing list) | IEEE 1588 timestamping on Teensy 4.1 | https://lists.febo.com/pipermail/time-nuts_lists.febo.com/2020-May/100339.html |
+| IEEE1588 (PTP) features (GitHub) | QNEthernet's IEEE 1588 API is unreleased | https://github.com/ssilverman/QNEthernet/discussions/71 |
+| flexPTP (GitHub) | Microcontroller PTP better than 100 ns | https://www.github.com/epagris/flexPTP |
+| Mid-360 specs (Livox) | PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
+| Time synchronization guide (Livox wiki) | GPS pulse-per-second wiring | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html |
+| GPS Breakout - NEO-M9N (SparkFun) | $76.50 price, 30 ns pulse accuracy | https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html |
+| GPSDO price list (Batronix) | Leo Bodnar GPSDOs, €155–399 net | https://www.batronix.com/shop/frequency-references/GPSDO/index.html |
+| CSAC SA65 (Microchip) | Chip-scale atomic clock, quote only | https://www.microchip.com/en-us/product/csac-sa65 |
+| Low-noise chip-scale atomic clock (GPS World) | SA65 drift and power draw | https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/ |
+| Atomic clock on a chip, only $1500 (time-nuts mailing list) | First chip-scale atomic clock price, 2011 | https://www.febo.com/pipermail/time-nuts/2011-June/057595.html |
 
 ### 10.8 Depth cameras
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[RealSense D435i](https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174)](https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174) | CDW-G | $351.11 price, in stock |
-| [[Camera store](https://www.stereolabs.com/en-pe/store/collections/cameras)](https://www.stereolabs.com/en-pe/store/collections/cameras) | Stereolabs | ZED 2i and ZED Mini prices |
-| [[Femto Bolt](https://store.orbbec.com/products/Femto-Bolt)](https://store.orbbec.com/products/Femto-Bolt) | Orbbec | $418 price |
-| [[Intel completes RealSense spinoff](https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff)](https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff) | Vision Systems Design | RealSense independent of Intel since July 2025 |
+| RealSense D435i (CDW-G) | $351.11 price, in stock | https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174 |
+| Camera store (Stereolabs) | ZED 2i and ZED Mini prices | https://www.stereolabs.com/en-pe/store/collections/cameras |
+| Femto Bolt (Orbbec) | $418 price | https://store.orbbec.com/products/Femto-Bolt |
+| Intel completes RealSense spinoff (Vision Systems Design) | RealSense independent of Intel since July 2025 | https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff |
 
 ### 10.9 Lidars
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[4D LiDAR L2](https://unitree.com/L2/)](https://unitree.com/L2/) | Unitree | L2 field of view, range and point rate |
-| [[Livox Mid-360L launch](https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/)](https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/) | DroneXL | Mid-360 and Mid-360L prices and specs |
-| [[JT16](https://www.hesaitech.com/product/jt16/)](https://www.hesaitech.com/product/jt16/) | Hesai | JT16 field of view, weight and power |
-| [[JT16 Mini 3D LiDAR](https://openelab.com/products/hesai-jt16-mini-3d-lidarfor)](https://openelab.com/products/hesai-jt16-mini-3d-lidarfor) | OpenELAB | $559 sale price, 30 m range at 10% reflectivity |
-| [[Slamtec brand page](https://openelab.com/collections/brands-slamtec)](https://openelab.com/collections/brands-slamtec) | OpenELAB | RPLIDAR A1M8, S2 and S3 prices |
+| 4D LiDAR L2 (Unitree) | L2 field of view, range and point rate | https://unitree.com/L2/ |
+| Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
+| JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
+| JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
+| Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
 
 ### 10.10 Software
 
-| Source | Site | What it confirms |
+| Source | What it confirms | Link |
 | --- | --- | --- |
-| [[iceoryx2](https://docs.rs/crate/iceoryx2/latest)](https://docs.rs/crate/iceoryx2/latest) | docs.rs | Zero-copy design; Apache 2.0 or MIT license |
-| [[mujoco](https://pypi.org/project/mujoco/)](https://pypi.org/project/mujoco/) | PyPI | Apache 2.0 license |
-| [[Cheetah-Software](https://github.com/mit-biomimetics/Cheetah-Software)](https://github.com/mit-biomimetics/Cheetah-Software) | GitHub (MIT Biomimetics) | Reference quadruped controller in C++ |
+| iceoryx2 (docs.rs) | Zero-copy design; Apache 2.0 or MIT license | https://docs.rs/crate/iceoryx2/latest |
+| mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
+| Cheetah-Software (GitHub (MIT Biomimetics)) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
