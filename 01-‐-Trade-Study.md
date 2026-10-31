@@ -38,7 +38,11 @@ This study evaluates actuators, microcontrollers, real-time software, communicat
     - [8.9 Keeping ML and DSP off the control path](#89-keeping-ml-and-dsp-off-the-control-path)
 9. [Perception sensors](#9-perception-sensors)
     - [9.1 Depth cameras](#91-depth-cameras)
-    - [9.2 Lidars](#92-lidars)
+    - [9.2 Lidar operating principles and types](#92-lidar-operating-principles-and-types)
+    - [9.3 Lidar requirements for localization and mapping](#93-lidar-requirements-for-localization-and-mapping)
+    - [9.4 Lidar products](#94-lidar-products)
+    - [9.5 Lidar data rates and resolution](#95-lidar-data-rates-and-resolution)
+    - [9.6 Lidar localization and mapping software](#96-lidar-localization-and-mapping-software)
 10. [Development environment and toolchain](#10-development-environment-and-toolchain)
     - [10.1 Purpose of this section](#101-purpose-of-this-section)
     - [10.2 Selected toolchain](#102-selected-toolchain)
@@ -89,7 +93,7 @@ Table I lists the recommended component for each layer of the robot, its cost an
 | Build system and compilers | CMake presets with Ninja; GCC on Linux and MSVC on Windows for the computer, Zephyr SDK for the firmware | $0 (MSVC under Visual Studio Community terms) | Meson |
 | Language standard | C++23 for the firmware; C++20 for the computer and shared code | $0 | C++20 for both |
 
-Hardware totals (Table XXIX): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,053.11** premium.
+Hardware totals (Table XXXIII): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,053.11** premium.
 
 ---
 
@@ -1016,35 +1020,121 @@ The RealSense D435i is the recommended camera: a low-risk choice with the larges
 
 Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [128]) and the D405 for 7–50 cm close range.
 
-### 9.2 Lidars
+### 9.2 Lidar operating principles and types
 
-A lidar (light detection and ranging) measures distance by timing laser pulses and builds a point cloud of its surroundings. A 2D lidar scans a single plane, while a 3D lidar scans many planes or a non-repetitive pattern to cover a vertical field of view. Lidars differ in field of view, range at a given surface reflectivity, point rate, minimum range and whether an IMU is built in for motion compensation. Point rate sets the density of the map, and the vertical field of view determines whether the ground near the robot is visible. Table XXI compares 2D and 3D lidars for a walking robot.
+A lidar (light detection and ranging) measures range by emitting near-infrared laser light and timing its return, either as a short pulse (pulsed time of flight) or as a frequency-modulated continuous wave (FMCW), whose returning signal also encodes the target's velocity [129]. Lidars are further classified by how they steer the beam across the scene: mechanical spinning heads, rotating mirrors, microelectromechanical (MEMS) mirrors, flash illumination without scanning, and optical phased arrays (OPA) that steer the beam electronically [129][130]. The steering method sets the field of view, the point pattern, the number of moving parts and the cost: spinning units cover 360° horizontally with a high signal-to-noise ratio but wear and are larger, whereas solid-state designs are smaller and less costly to produce but cover a narrower field [130]. Most low-cost lidars operate at 905 nm, where inexpensive silicon detectors work, while 1550 nm lidars need indium gallium arsenide (InGaAs) detectors but may emit about 20 times more power within eye-safety limits, which extends their range [129][130]. Livox lidars scan in a non-repetitive pattern that covers more of the field of view the longer points are accumulated, whereas multi-line spinning lidars leave fixed gaps between their scan lines however long they scan [131]. Table XXI compares these types for localization on a walking robot.
 
-A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A walking quadruped pitches and rolls with every step, so a 2D lidar's single scan plane repeatedly tilts into the floor or the sky and its maps smear. The Unitree L2 at $419 offers the best value; the Livox Mid-360 at $979 is the common choice on legged robots, with more range and points.
+A 3D lidar with a wide vertical field of view and a built-in IMU should be used, in one of two architectures: a rotating-mirror hemispherical scanner such as the Unitree L2, or a non-repetitive scanner such as the Livox Mid-360. Both are Class 1 eye-safe units costing $419–979 (section 9.4), and both cover 360° horizontally, which gives scan matching structure on every side of the robot. Multi-beam spinning lidars are the runner-up: mature and supported by every mapping package, but heavier, more power-hungry and, at research grade, sold by quotation. A 2D lidar is unsuitable as the main sensor because its single scan plane tilts with the body. The remaining types also fall short for this robot: MEMS and flash lidars have limited fields of view and range, OPA lidars are not yet commercially available, and FMCW lidars depend on high-quality lasers with a long coherence length [129].
 
-**TABLE XXI: Lidars**
+**TABLE XXI: Lidar types**
+
+| Type | Typical cost | Beam steering | Field of view | Point pattern | Advantages | Disadvantages | Examples in this study | Rating for this robot |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2D triangulation | ~$116 | Spinning head; range from the position of the returned spot on an image sensor | 360° in one plane | One fixed scan line | Lowest cost; simple serial output | Range error grows with distance; 12 m class range; the single plane tilts with the body | RPLIDAR A1M8 | ●○○ |
+| 2D time of flight | ≈$148–770 | Spinning head; pulsed time of flight | 360° in one plane | One fixed scan line | Longer range than triangulation (30–40 m for the RPLIDAR S2 and S3); some are read through a plain UART | The single plane tilts with the body; 4,500–32,000 points/s | LD19, RPLIDAR S2 and S3 | ●○○ |
+| 3D multi-beam spinning | Quote only; used research-grade units ~$2,200–6,000 | Rotating head carrying 32–128 laser channels [132] | 360° × 90° for the Ouster OS0 | Fixed lines repeated every rotation | Mature; high signal-to-noise ratio over a wide field [129]; supported by every lidar mapping package | Moving parts wear and limit life; larger and costlier [130]; fixed gaps between lines; 14–20 W and at least 430 g for the Ouster OS0 [132] | Ouster OS0 | ●●○ |
+| Rotating-mirror hemispherical | $419 | Brushless rotating-mirror scanning with time-of-flight ranging [133] | 360° × 96° | Hemispherical sweep | Lowest cost and widest vertical field of the 3D lidars evaluated; 0.05 m blind zone; built-in IMU [133] | 64,000 effective points/s, so scans are sparse at range; 15 m range at 10% reflectivity; covers the hemisphere above its base, so it is tilted forward to see the ground ahead | Unitree L2 | ●●● |
+| Non-repetitive scanning (hybrid solid-state) | ≈$825–979 | Livox scanning optics with a pattern that does not repeat between frames [131] | 360° × 44–59° | Coverage grows with accumulation time [131] | No fixed gaps as points accumulate; 200,000 points/s, 40 m at 10% reflectivity, IP67 and PTP for the Mid-360 [134] | A single 100 ms frame is sparse and irregular; some mapping packages, such as LIO-SAM, support only mechanical spinning lidars [135] | Livox Mid-360 and Mid-360L | ●●● |
+| MEMS mirror | Not evaluated | A microelectromechanical mirror steers the beam; the scan path can be changed in operation [129] | Limited [130] | Programmable raster | Near-solid-state; small and low cost in volume [130] | Limited field of view and range [130]; still has moving parts [129] | None | ●○○ |
+| Flash | Not evaluated | No scanning: one diffused laser pulse lights the whole scene, imaged by a detector array [129] | Limited [129] | Whole frame at once | Truly solid-state; no motion distortion within a frame [129]; very small and low cost [130] | Range usually below 100 m and suited to indoor or mid-distance use, because eye-safety limits spread one pulse over the whole scene [129][130] | None | ●○○ |
+| Optical phased array (OPA) | Not available | Electronic beam steering with no moving parts [129] | — | — | Fully solid-state | Still experimental, with no commercial product at the time of the cited reviews [129][130] | None | ✗ |
+| FMCW (coherent) | Not evaluated | Coherent ranging, combined with any steering method | Varies | Varies | Measures the range and radial velocity of every point; resists sunlight and interference from other lidars; needs less emitted power [129] | Requires high-quality lasers with a long coherence length [129] | None | ✗ for now |
+
+### 9.3 Lidar requirements for localization and mapping
+
+Localization is the estimation of the robot's position and orientation in a map, and lidar supports it in two ways: lidar odometry, which aligns each new scan with recent scans to track motion, and map-based localization, which aligns scans with a map built earlier. Both rely on scan registration, typically a variant of the iterative closest point (ICP) algorithm, which succeeds only if each scan contains enough well-distributed structure, such as walls, poles and ground, measured at known times. A walking robot adds two difficulties: the body pitches and rolls with every step, and each scan is collected over tens of milliseconds while the sensor moves, so every point must be corrected to a common instant, a step called deskewing, using an IMU or a motion model [136][137]. At an assumed body rotation rate of 1 rad/s, a 10 Hz scan rotates 0.1 rad between its first and last points, which displaces points 10 m away by up to 1 m if they are not deskewed (calculated). The minimum values below follow from these needs; they are engineering estimates for indoor and campus-scale operation, not vendor specifications. Table XXII compares each requirement, its purpose and its effect on cost with what the two leading lidars provide.
+
+The Unitree L2 meets most of the minimum requirements at the lowest cost, $419, with three gaps: it publishes no IP rating or IMU rate, it synchronizes its clock to the host only in software through its SDK rather than through PTP, and its C++ SDK is supplied as precompiled libraries for Linux on x86-64 and Arm64 only, so lidar code cannot be run against the live sensor on Windows [138]. The Livox Mid-360, the runner-up, meets every requirement with margin, including PTP time synchronization, a configurable IMU rate of 50–500 Hz, IP67 sealing and an MIT-licensed SDK for Linux and Windows [139][140]. The L2 is adequate for indoor development, where its lower point rate and range matter least; the Mid-360 should replace it once the robot works outdoors or the lidar must share the PTP clock of section 8.6.
+
+**TABLE XXII: Lidar requirements for localization and mapping, with the two leading lidars**
+
+| Requirement | Minimum for this robot (estimate) | Why it matters | Cost impact | Unitree L2 | Livox Mid-360 |
+| --- | --- | --- | --- | --- | --- |
+| Dimensions and horizontal field | 3D, 360° | Registration needs structure on every side to fix position and heading; a 2D plane tilts with the body | The lowest-cost 3D lidar costs $320 more than the lowest-cost 2D lidar (section 9.4) | 360° × 96° [133] | 360° × 59° [134] |
+| Vertical field | 40° or more, reaching below the horizontal | Ground points constrain height, pitch and roll; upper points capture ceilings and building edges | Wider fields need more channels or a hemispherical scanner | 96°, including 6° in its negative-angle mode [133] | −7° to 52° [134] |
+| Range at 10% reflectivity | 15 m indoors; 30 m outdoors | Dark or distant surfaces return weak signals, and open areas need range to find structure | Range costs laser power, detector sensitivity or 1550 nm optics [129] | 15 m; 30 m at 90% [133] | 40 m; 70 m at 80% [134] |
+| Minimum range (blind zone) | 0.1 m or less | Nearby obstacles must be measured, and points on the robot's own legs must be detected so that they can be removed | Small | 0.05 m [133] | 0.1 m [134] |
+| Point rate | 50,000 points/s or more | Gives at least 5,000 points per 0.1 s scan for registration after filtering | Rises with channel count and price | 64,000 effective, 128,000 sampled [133] | 200,000 [134] |
+| Range precision | 3 cm (1σ) or better | Registration error and map thickness grow with range noise | Small among current sensors | ≤ 2.0 cm accuracy [133] | ≤ 2 cm (1σ) at 10 m [134] |
+| Per-point timestamps | Required | Deskewing needs the capture time of every point | None; software support matters more | Time step between points in every packet [138] | Packet timestamp and point interval in every packet [139] |
+| Built-in IMU | Required, fixed to the optics | Lidar–inertial odometry fuses the two, and a shared housing removes most extrinsic calibration | Small | 3-axis accelerometer and gyroscope, rate not published [133]; fixed offset to the lidar given in the SDK [138] | ICM-40609, 50–500 Hz [134][139] |
+| Time synchronization | Hardware synchronization to the robot clock (PTP or PPS) | Lidar, camera, IMU and leg data must share one time base (section 8.6) | PTP-capable units cost more | Software synchronization to the host clock through the SDK [138] | IEEE 1588 PTPv2, gPTP and GPS [134][139] |
+| Interface and data rate | 100 Mbit/s Ethernet with UDP | Fits the robot's switch (section 8) | None | Ethernet UDP or UART; ≈1.8–3.5 Mbit/s (section 9.5) | 100BASE-TX; ≈23 Mbit/s (section 9.5) |
+| Power and supply | 10 W or less from the battery bus | The lidar shares the battery with twelve motors | Small | 10 W; 13 W peak while self-heating; voltage not published [133] | 6.5 W average; 9–27 V [134] |
+| Mass | 300 g or less | Mass on top of the body raises the center of mass | Small | 230 g [133] | 265 g [134] |
+| Environment | Rated for 100 klx sunlight; IP65 or better outdoors | Outdoor work, dust and rain | Sealing adds cost | Anti-glare above 100 klx; IP rating not published [133] | Specified at 100 klx; IP67 [134] |
+| Eye safety | Class 1 (IEC 60825-1) | Safe around people without access controls | None at these power levels | Class 1 [133] | Class 1, 905 nm [134] |
+| Host software | Documented C++ SDK without ROS, on Linux and preferably Windows | Plain C++ in VS Code on both systems (section 10) | None; both SDKs are free | C++ SDK, BSD-3; precompiled for Linux x86-64 and Arm64 only [138] | Livox-SDK2, MIT; Linux and Windows 10/11 [140] |
+
+### 9.4 Lidar products
+
+The lidars in Table XXIII are commercially available units suited to a robot of this size, covering the types in section 9.2 from 2D time-of-flight scanners to research-grade spinning lidars. A 2D lidar scans a single plane, while a 3D lidar scans many planes or a non-repetitive pattern to cover a vertical field of view. The units differ in field of view, range at a given surface reflectivity, point rate, minimum range and whether an IMU is built in for motion compensation. Point rate sets the density of the map, and the vertical field of view determines whether the ground near the robot is visible. Table XXIII compares 2D and 3D lidars for a walking robot against the requirements in section 9.3.
+
+A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A walking quadruped pitches and rolls with every step, so a 2D lidar's single scan plane repeatedly tilts into the floor or the sky and its maps smear. The Unitree L2 at $419 offers the best value; the Livox Mid-360 at $979 is the common choice on legged robots, with more range and points, and it should replace the L2 for outdoor work or when PTP time synchronization is needed (section 9.3).
+
+**TABLE XXIII: Lidars**
 
 | Lidar | Cost | Type | Field of view | Range | Points / s | Built-in IMU | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Unitree 4D LiDAR L2 [129] | $419; $477.80 incl. US tariffs [130] | 3D, hemispherical | 360° × 96° | 30 m at 90% reflectivity, 15 m at 10% | 64,000 effective (128,000 sampled) | Yes | Lowest-cost 3D option; wide vertical field; 0.05 m blind zone; Ethernet (UDP) and TTL UART, so a Teensy can read it too | Shorter range on dark surfaces; 10 W; price rises with US tariffs | ●●● |
-| Livox Mid-360 [131] | $979 list | 3D, hybrid solid-state | 360° × 59° | 40 m at 10%, 70 m at 80% [132] | 200,000 | Yes | Common on legged robots; 200,000 points/s; 40 m range on dark surfaces; accepts PTP (IEEE 1588) and GPS time [133] | More than twice the cost of the L2; 0.1 m minimum range | ●●● |
-| Livox Mid-360L [134] | Not published by Livox; ≈$825 (€739) at one reseller | 3D, hybrid solid-state | 360° × 44° | 45 m at 10% | 100,000 | Not listed | Lower-cost Mid-360 variant | Half the points and less upward view; no official price | ●●○ |
-| Hesai JT16 [135] | $559 on sale, $863.99 regular [136] | 3D, 16-channel | 360° × 40° (0° to 40°, upward only) | 30 m at 10% reflectivity; 0.15 m minimum | 48,000 | Not listed | Very small (200 g, 4.3 W); shipped in high volume on robot lawn mowers | Field of view points upward only, so it must be tilted to see the ground; lower point rate | ●●○ |
-| RoboSense Airy [137] | $1,099 | 3D, 96 beams, hemispherical | 360° × 90° | 30 m at 10% | Not listed | Not listed | IP67; ±1 cm accuracy; lists quadruped robots as a target use | Highest list price of the compact 3D options | ●●○ |
-| RoboSense Airy Lite [138] | $779 (backorder) | 3D, compact | 360° × 45° | 30 m at 10% | Not listed | Not listed | IP67; compact (235 g) | Narrower vertical field; backordered | ●○○ |
-| Ouster OS0-32 / OS0-128 | Quote only; used units ~$2,200 [139] to ~$6,000 [140] | 3D, digital spinning | 360° × 90° | Short range | High | Yes | Research-grade; wide vertical field; built-in IMU | Quote-only pricing; heavy and power-hungry for a small robot | ✗ |
-| Slamtec RPLIDAR C1 [141] | $99 | 2D | 360° | 12 m | Not listed | No | Lowest-cost option; adequate for a flat-floor test cart | 2D scan plane tilts as the robot walks | ●○○ |
-| Slamtec RPLIDAR A1M8 [142] | ~$116 | 2D, triangulation | 360° | 12 m | 8,000 | No | Low cost | 2D; older triangulation design | ●○○ |
-| LDROBOT LD19 / STL-19P [143] | ≈$148 (A$209.95) | 2D, time of flight | 360° | 12 m | 4,500 | No | Plain 230,400-baud UART: a Teensy can read it directly | 2D; low point rate | ●○○ |
-| Slamtec RPLIDAR S2 [142] | ~$584 | 2D, time of flight | 360° | 30 m | 32,000 | No | Long-range 2D | Still has the 2D tilt problem | ●○○ |
-| Slamtec RPLIDAR S3 [142] | ~$770 | 2D, time of flight | 360° | 40 m | 32,000 | No | IP65 outdoor 2D; longest 2D range | Still has the 2D tilt problem; highest 2D cost | ●○○ |
+| Unitree 4D LiDAR L2 [133] | $419; $477.80 incl. US tariffs [141] | 3D, hemispherical | 360° × 96° | 30 m at 90% reflectivity, 15 m at 10% | 64,000 effective (128,000 sampled) | Yes | Lowest-cost 3D option; wide vertical field; 0.05 m blind zone; Ethernet (UDP) and TTL UART, so a Teensy can read it too | Shorter range on dark surfaces; 10 W; price rises with US tariffs | ●●● |
+| Livox Mid-360 [142] | $979 list | 3D, hybrid solid-state | 360° × 59° | 40 m at 10%, 70 m at 80% [143] | 200,000 | Yes | Common on legged robots; 200,000 points/s; 40 m range on dark surfaces; accepts PTP (IEEE 1588) and GPS time [134] | More than twice the cost of the L2; 0.1 m minimum range | ●●● |
+| Livox Mid-360L [144] | Not published by Livox; ≈$825 (€739) at one reseller | 3D, hybrid solid-state | 360° × 44° | 45 m at 10% | 100,000 | Not listed | Lower-cost Mid-360 variant | Half the points and less upward view; no official price | ●●○ |
+| Hesai JT16 [145] | $559 on sale, $863.99 regular [146] | 3D, 16-channel | 360° × 40° (0° to 40°, upward only) | 30 m at 10% reflectivity; 0.15 m minimum | 48,000 | Not listed | Very small (200 g, 4.3 W); shipped in high volume on robot lawn mowers | Field of view points upward only, so it must be tilted to see the ground; lower point rate | ●●○ |
+| RoboSense Airy [147] | $1,099 | 3D, 96 beams, hemispherical | 360° × 90° | 30 m at 10% | Not listed | Not listed | IP67; ±1 cm accuracy; lists quadruped robots as a target use | Highest list price of the compact 3D options | ●●○ |
+| RoboSense Airy Lite [148] | $779 (backorder) | 3D, compact | 360° × 45° | 30 m at 10% | Not listed | Not listed | IP67; compact (235 g) | Narrower vertical field; backordered | ●○○ |
+| Ouster OS0-32 / OS0-128 [132] | Quote only; used units ~$2,200 [149] to ~$6,000 [150] | 3D, digital spinning, 32–128 channels | 360° × 90° | Short range | Up to 5,242,880 (128 channels) | Yes, 100 Hz | Research-grade; wide vertical field; built-in IMU; PTP | Quote-only pricing; 14–20 W and at least 430 g; up to 254 Mbit/s, so it needs gigabit Ethernet | ✗ |
+| Slamtec RPLIDAR C1 [151] | $99 | 2D | 360° | 12 m | Not listed | No | Lowest-cost option; adequate for a flat-floor test cart | 2D scan plane tilts as the robot walks | ●○○ |
+| Slamtec RPLIDAR A1M8 [152] | ~$116 | 2D, triangulation | 360° | 12 m | 8,000 | No | Low cost | 2D; older triangulation design | ●○○ |
+| LDROBOT LD19 / STL-19P [153] | ≈$148 (A$209.95) | 2D, time of flight | 360° | 12 m | 4,500 | No | Plain 230,400-baud UART: a Teensy can read it directly | 2D; low point rate | ●○○ |
+| Slamtec RPLIDAR S2 [152] | ~$584 | 2D, time of flight | 360° | 30 m | 32,000 | No | Long-range 2D | Still has the 2D tilt problem | ●○○ |
+| Slamtec RPLIDAR S3 [152] | ~$770 | 2D, time of flight | 360° | 40 m | 32,000 | No | IP65 outdoor 2D; longest 2D range | Still has the 2D tilt problem; highest 2D cost | ●○○ |
 
 **Mounting guidelines:**
 
 - The depth camera is mounted low on the nose, tilted down about 30°, so it views the ground 0.3–2 m ahead for foot placement.
-- The 3D lidar is mounted on top of the body, toward the front, with nothing above its window.
+- The 3D lidar is mounted on top of the body, toward the front, with nothing above its window. A lidar whose field ends 7° below the horizontal, such as the Mid-360, mounted level at an assumed height of 0.35 m sees the ground only beyond about 2.9 m (calculated); tilting it forward brings the ground closer at the cost of view behind the robot. A hemispherical lidar such as the L2 is tilted forward for the same reason.
+- Points that fall on the robot's own legs and body are removed with a crop box before registration, and the lidar-to-body transform is measured once and stored with the calibration.
 - Sensor choice depends on the computer: ZED cameras require an NVIDIA GPU, and the PYNQ-Z2 offers only USB 2.0, which cannot supply the bandwidth of any USB 3 depth camera evaluated.
 - Every camera frame, point cloud and IMU sample is timestamped against one clock (section 8.6), and the sensor IMUs and the body IMU feed the same estimator.
+
+### 9.5 Lidar data rates and resolution
+
+A lidar's output is described by its point rate, the number of range measurements per second, and by the format in which each point travels over the network. Together they set the bandwidth the link must carry, the storage needed to record data for later testing, and the computing load of filtering and registration on the central computer. Angular resolution, the angle between neighboring points, sets the smallest feature a scan can resolve: points spaced 1° apart are 17 cm apart on a surface 10 m away (calculated). In a multi-beam spinning lidar the vertical spacing is fixed by the number of channels, whereas a non-repetitive scanner fills its field more densely the longer points are accumulated [131]. Table XXIV compares the candidates by data rate, recorded volume and average point spacing, all calculated from each vendor's packet format or published data rate; the spacing assumes that points spread evenly over the field of view, which no real pattern does exactly, so it indicates scale rather than guaranteed resolution.
+
+Data volume does not constrain the choice between the two leading lidars, and handling it adds no cost: the L2 needs about 2–4 Mbit/s and the Mid-360 about 23 Mbit/s, well within one 100 Mbit/s switch port and the computer's gigabit link, and an hour of recording occupies about 1–10 GB. The Mid-360 should use its default 32-bit Cartesian format, with millimetre resolution; its 16-bit format, with centimetre resolution, cuts the data rate to 13.4 Mbit/s if recording space becomes scarce. A research-grade 128-channel spinning lidar, by contrast, produces up to 254 Mbit/s and requires a gigabit port of its own [132].
+
+**TABLE XXIV: Lidar data rates, recorded volume and point spacing (calculated)**
+
+| Lidar | Cost | Points / s | Network format | Data rate | Recorded per hour | Points per 0.1 s frame | Average spacing at 10 m in one frame | Rating (data load) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| LDROBOT LD19 (2D) [153] | ≈$148 | 4,500 | Serial bytes on a 230,400-baud UART | ≤0.23 Mbit/s (line rate) | ≤0.08 GB | 450 | 14 cm along its single plane | ●●● |
+| Unitree L2 [133] | $419 | 64,000 effective; 128,000 sampled | 1,036-byte UDP packets, each with up to 300 points of 16-bit range and 8-bit intensity [138] | 1.8–3.5 Mbit/s | 0.8–1.6 GB | 6,400 | 33 cm | ●●● |
+| Livox Mid-360L [142] | ≈$825 | 100,000 | As for the Mid-360 | 11.5 Mbit/s | 5.2 GB | 10,000 | Not calculated; vertical angles not published | ●●● |
+| Livox Mid-360 [134] | $979 | 200,000 | UDP packets of 96 points: 14 bytes per point (32-bit x, y and z in millimetres, reflectivity and a tag) plus a 36-byte header; 8 bytes per point in the 16-bit format [139][140] | 23.0 Mbit/s; 13.4 Mbit/s in the 16-bit format | 10.3 GB; 6.0 GB in the 16-bit format | 20,000 | 17 cm; 5 cm after accumulating 1 s | ●●● |
+| Ouster OS0-128 [132] | Quote only | 2,621,440 single return at 2,048 × 10 Hz (calculated); up to 5,242,880 | Vendor packet format; gigabit Ethernet | Up to 254.3 Mbit/s single return; 86.6 Mbit/s in low-data-rate mode [132] | Up to 114 GB | 262,144 | 6 cm | ●○○ |
+
+Data rates are UDP payloads; Ethernet, IP and UDP headers add about 5% for the Mid-360 packets (calculated). The L2 range assumes full 300-point packets at the effective and sampled point rates. The average spacing assumes that the L2 field spans −6° to 90°, the Mid-360 field −7° to 52° and the OS0 field ±45°; the Mid-360 figure after 1 s applies only because its pattern does not repeat.
+
+### 9.6 Lidar localization and mapping software
+
+Lidar localization software is built in three stages. Odometry registers each deskewed scan against a local map of recent scans and outputs the robot's motion at the scan rate; lidar–inertial odometry fuses IMU measurements in the same estimator, which keeps tracking through fast rotations [137]. Mapping adds loop closure, which recognizes previously visited places and corrects the accumulated drift, usually by optimizing a pose graph with a factor-graph library such as GTSAM [83]. Map-based localization then registers live scans against the saved map, for example with normal distributions transform (NDT) matching inside an unscented Kalman filter [154]. Most published lidar–inertial packages are written as ROS nodes, so each package is judged here on whether its core builds as plain C++, its license, its support for non-repetitive and hemispherical lidars, and whether it builds on both Linux and Windows. Table XXV compares these packages.
+
+The localization stack should start with KISS-ICP for lidar odometry and small_gicp for registration against a saved map: both are free under the MIT license, need no ROS, and build on Linux and Windows. Their poses enter the robot's state estimator alongside leg odometry and the body IMU, with GTSAM [83] adding loop closure when larger areas are mapped. Because KISS-ICP's constant-velocity deskewing assumes smooth motion within a scan [136], its accuracy on the walking robot should be measured against a ground-truth reference; if stepping degrades it, IMU-based deskewing, for which the KISS-ICP paper reports similar accuracy [136], should replace the constant-velocity model. GLIM is the runner-up, as a complete lidar–inertial mapping system tested on Jetson Orin computers, with optional ROS integration [155]. FAST-LIO2 and Point-LIO remain references for tightly coupled lidar–inertial odometry; Point-LIO targets fast motion and severe vibration [156], which suits a walking robot, but both are ROS 1 packages, and FAST-LIO2's GPL-2.0 license would require releasing the robot's source code if the software were distributed.
+
+**TABLE XXV: Lidar localization and mapping software**
+
+| Package | Cost and license | Function | IMU | ROS required | Windows | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| KISS-ICP [84][136] | $0, MIT | Lidar odometry: point-to-point ICP with an adaptive threshold and a voxel map | Not required; optional for deskewing [136] | No; C++ core with an optional ROS 2 wrapper | Listed as supported | Few parameters; 38–51 Hz on the KITTI dataset in the paper [136]; demonstrated with spinning and Livox lidars | Odometry only, without loop closure; constant-velocity deskewing assumes smooth motion within a scan | ●●● for odometry |
+| small_gicp [157] | $0, MIT | Registration library: ICP, point-to-plane ICP, GICP and VGICP | No | No; header-only C++17 | Yes; built in Linux, macOS and Windows CI | Requires only Eigen; parallel preprocessing and registration; suits scan-to-map localization | A library only: odometry, map management and filtering are written by the developer | ●●● as a building block |
+| GLIM [155] | $0, MIT | Complete lidar–inertial mapping on a factor graph, with optional GPU acceleration | Yes | No; ROS 2 integration optional | Not stated; tested on Ubuntu | Works with spinning, non-repetitive (Mid-360) and solid-state sensors; tested on Jetson Orin; interactive map correction | Depends on specific GTSAM and gtsam_points versions; GPU acceleration requires CUDA | ●●○ |
+| PCL [158] | $0, BSD | Point-cloud library: filters, ICP, NDT and GICP | No | No | Yes; MSVC builds in CI | Standard library with many filters and file formats | Large dependency; registration only, with no odometry pipeline | ●●○ |
+| libpointmatcher [159] | $0, BSD-3 | Modular ICP library with configurable filter chains | No | No | Partially supported | Configurable filters and outlier rejection | Windows support partial; a library only | ●●○ |
+| FAST-LIO2 [137][160] | $0, GPL-2.0 | Tightly coupled lidar–inertial odometry with an iterated Kalman filter and an incremental k-d tree | Required | Yes; ROS 1 build | No (Ubuntu and ROS) | Up to 100 Hz in the paper, and 10 Hz on an Arm board; works with spinning and Livox lidars [137] | The ROS 1 build must be ported; GPL-2.0 terms apply on distribution | ●○○ |
+| Point-LIO [156] | $0, BSD-style | Lidar–inertial odometry that updates the state at each point's sampling time | Required | Yes; ROS 1 | No (Ubuntu and ROS) | Designed for fast motion and severe vibration; Unitree publishes a version for the L2 [133] | The ROS 1 build must be ported; lidar and IMU must be synchronized | ●○○ |
+| hdl_localization [154] | $0, BSD-2 | Localization in a prior map: unscented Kalman filter with NDT matching | Optional | Yes; ROS | No (ROS) | Purpose-built for real-time map-based localization | A ROS package; last updated July 2024 | ●○○ |
+| Cartographer [161] | $0, Apache 2.0 | Real-time 2D and 3D SLAM | Yes, in 3D | No for the core library; ROS integration is a separate package | Not stated | Mature real-time SLAM with loop closure | Last updated January 2024 | ●○○ |
+| LIO-SAM [135] | $0, BSD-3 | Lidar–inertial odometry and mapping on factor graphs | Required | Yes; ROS 1 | No (ROS 1) | Loop closure; IMU bias estimation | Supports only mechanical spinning lidars, so neither the L2 nor the Mid-360; last updated April 2023 | ✗ |
 
 ---
 
@@ -1054,7 +1144,7 @@ A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A
 
 This section was created to define a single development environment for all of the robot's software before the code base grows. The project requires that every program be edited, built, debugged and loaded from Visual Studio Code (VS Code) on either Linux or Windows, so that developers can work on either system without maintaining two sets of project files. The computer code is compiled by each system's native compiler, GCC on Linux and MSVC on Windows, and the leg and hub firmware by the compiler in the Zephyr SDK, which is the same on both systems. Because the firmware and the computer exchange the packet structs of section 8.2, both must compile the same shared headers, and the language standards must be chosen so that those headers compile identically in every build.
 
-A build system turns source code into executables by invoking the compiler and linker in the correct order and rebuilding only what has changed since the last build. CMake does not compile code itself. The build is described once in `CMakeLists.txt`; CMake translates it into build files for a back end such as Ninja or Make, and the back end runs the compiler. The choice between Ninja and Make is therefore made under CMake, whereas Meson or Bazel would replace CMake. CMake 4.x is current, and 4.4 appeared around July 2026 [144]. CMake 4.0 removed support for projects that declare a minimum version below 3.5 [145], so new files should declare `cmake_minimum_required(VERSION 3.28)` or newer; 3.28 is the first release with C++20 module support [146].
+A build system turns source code into executables by invoking the compiler and linker in the correct order and rebuilding only what has changed since the last build. CMake does not compile code itself. The build is described once in `CMakeLists.txt`; CMake translates it into build files for a back end such as Ninja or Make, and the back end runs the compiler. The choice between Ninja and Make is therefore made under CMake, whereas Meson or Bazel would replace CMake. CMake 4.x is current, and 4.4 appeared around July 2026 [162]. CMake 4.0 removed support for projects that declare a minimum version below 3.5 [163], so new files should declare `cmake_minimum_required(VERSION 3.28)` or newer; 3.28 is the first release with C++20 module support [164].
 
 The environment must meet the following requirements:
 
@@ -1069,38 +1159,38 @@ The section is organized in two parts. Sections 10.2 and 10.3 present the select
 
 ### 10.2 Selected toolchain
 
-A toolchain is the set of programs that turns source code into a running program: an editor, a build description tool, a build back end, a compiler with its standard library and, for a microcontroller, a loader that transfers the program to the board. The robot needs two compiler toolchains in one workspace, because the computer and the Teensy boards use different processors and operating systems. The computer code is compiled natively by each system's own compiler, so that libraries and debuggers behave as in any other project on that system. The firmware is cross-compiled, that is, compiled on the development computer for the Teensy's Arm Cortex-M7, by the GCC compiler in the Zephyr SDK, which is the same version on Linux and Windows and therefore produces the same firmware on either system. CMake selects the toolchain through presets, named build configurations stored in the repository, and VS Code runs the presets through its CMake Tools extension. Table XXII compares the selected tools by cost, role and version.
+A toolchain is the set of programs that turns source code into a running program: an editor, a build description tool, a build back end, a compiler with its standard library and, for a microcontroller, a loader that transfers the program to the board. The robot needs two compiler toolchains in one workspace, because the computer and the Teensy boards use different processors and operating systems. The computer code is compiled natively by each system's own compiler, so that libraries and debuggers behave as in any other project on that system. The firmware is cross-compiled, that is, compiled on the development computer for the Teensy's Arm Cortex-M7, by the GCC compiler in the Zephyr SDK, which is the same version on Linux and Windows and therefore produces the same firmware on either system. CMake selects the toolchain through presets, named build configurations stored in the repository, and VS Code runs the presets through its CMake Tools extension. Table XXVI compares the selected tools by cost, role and version.
 
-The selected toolchain costs nothing for an individual developer or a small team: every tool is free, and MSVC is obtained through Visual Studio Community 2026, which is free for individuals, academic use, open-source projects and non-enterprise organizations of up to five users [147]. Every tool in Table XXII runs on both Linux and Windows except the native compilers, which are paired one per system. The runner-up environment is CLion with the same presets (section 10.8), which requires a paid license for commercial use.
+The selected toolchain costs nothing for an individual developer or a small team: every tool is free, and MSVC is obtained through Visual Studio Community 2026, which is free for individuals, academic use, open-source projects and non-enterprise organizations of up to five users [165]. Every tool in Table XXVI runs on both Linux and Windows except the native compilers, which are paired one per system. The runner-up environment is CLion with the same presets (section 10.8), which requires a paid license for commercial use.
 
-**TABLE XXII: Selected development toolchain (October 31, 2026)**
+**TABLE XXVI: Selected development toolchain (October 31, 2026)**
 
 | Tool | Cost | Role | Version | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- |
-| VS Code with CMake Tools [148] | $0 | Editor, and front end for building and debugging on both systems | Current release | One set of project files for Linux and Windows; selects presets, builds, and starts the debugger on the built program; runs flashing as a task | Extensions must be installed on each machine; the debugger differs by system, GDB on Linux and the Visual Studio debugger on Windows [149] | ●●● |
-| CMake [150] | $0 (BSD-3-Clause) | Build description and presets | 4.x current [144]; 3.28 or newer required; tested with 3.28.3 | Presets select the compiler, back end and target; a preset's `condition` hides it on systems where it does not apply; Zephyr builds through CMake directly | Unintuitive language (section 10.6) | ●●● |
-| Ninja [151] | $0 (Apache 2.0) | Build back end for every preset | 1.11 or newer; tested with 1.11.1 | Fastest back end (section 10.5); the same back end for the computer and the firmware on both systems | Separate installation on each system; parallel jobs should be limited on the 8 GB Jetson | ●●● |
-| GCC [152] | $0 (GPL-3.0 with runtime exception) | C++20 compiler for the computer on Linux | GCC 13 on Ubuntu 24.04, the base of JetPack 7.2 [153]; tested with 13.3.0 | Native compiler of the Jetson's operating system; complete C++20 support apart from modules | Some C++23 library features, such as `std::print`, require GCC 14 | ●●● |
-| MSVC [154] | $0 under Visual Studio Community terms [147]; paid Visual Studio license for enterprises | C++20 compiler and debugger for the computer on Windows | 14.51 in Visual Studio 2026 18.6; 14.52 release candidate on October 27, 2026 [155] | Native Windows compiler with the integrated Visual Studio debugger; `/std:c++20` is a stable mode | Options and warnings differ from GCC, so compiler flags are set per preset; the C++23 mode is still a preview in 14.51 | ●●● |
-| Zephyr [34] | $0 (Apache 2.0) | RTOS and firmware build system | 4.5.0, released October 28, 2026; long-term-support release 4.6 planned for April 2027 | Builds with plain CMake through `find_package(Zephyr)`, so the firmware presets sit beside the computer presets [156]; drivers, threads, logging and networking (section 6.3) | Needs its Python packages and the `ZEPHYR_BASE` environment variable; Kconfig and devicetree must be learned | ●●● |
+| VS Code with CMake Tools [166] | $0 | Editor, and front end for building and debugging on both systems | Current release | One set of project files for Linux and Windows; selects presets, builds, and starts the debugger on the built program; runs flashing as a task | Extensions must be installed on each machine; the debugger differs by system, GDB on Linux and the Visual Studio debugger on Windows [167] | ●●● |
+| CMake [168] | $0 (BSD-3-Clause) | Build description and presets | 4.x current [162]; 3.28 or newer required; tested with 3.28.3 | Presets select the compiler, back end and target; a preset's `condition` hides it on systems where it does not apply; Zephyr builds through CMake directly | Unintuitive language (section 10.6) | ●●● |
+| Ninja [169] | $0 (Apache 2.0) | Build back end for every preset | 1.11 or newer; tested with 1.11.1 | Fastest back end (section 10.5); the same back end for the computer and the firmware on both systems | Separate installation on each system; parallel jobs should be limited on the 8 GB Jetson | ●●● |
+| GCC [170] | $0 (GPL-3.0 with runtime exception) | C++20 compiler for the computer on Linux | GCC 13 on Ubuntu 24.04, the base of JetPack 7.2 [171]; tested with 13.3.0 | Native compiler of the Jetson's operating system; complete C++20 support apart from modules | Some C++23 library features, such as `std::print`, require GCC 14 | ●●● |
+| MSVC [172] | $0 under Visual Studio Community terms [165]; paid Visual Studio license for enterprises | C++20 compiler and debugger for the computer on Windows | 14.51 in Visual Studio 2026 18.6; 14.52 release candidate on October 27, 2026 [173] | Native Windows compiler with the integrated Visual Studio debugger; `/std:c++20` is a stable mode | Options and warnings differ from GCC, so compiler flags are set per preset; the C++23 mode is still a preview in 14.51 | ●●● |
+| Zephyr [34] | $0 (Apache 2.0) | RTOS and firmware build system | 4.5.0, released October 28, 2026; long-term-support release 4.6 planned for April 2027 | Builds with plain CMake through `find_package(Zephyr)`, so the firmware presets sit beside the computer presets [174]; drivers, threads, logging and networking (section 6.3) | Needs its Python packages and the `ZEPHYR_BASE` environment variable; Kconfig and devicetree must be learned | ●●● |
 | Zephyr SDK [39] | $0 | Cross-compiler and C++ standard library for the Teensy's Cortex-M7 | 1.0.1: GCC 14.3.0 and LLVM 19.1.7; Linux, macOS and Windows hosts | The same compiler version on both systems; registers itself with CMake, so the project contains no compiler path | 172 MB to download for the minimal SDK and the Arm toolchain on Linux (measured); only the `arm-zephyr-eabi` toolchain is needed | ●●● |
-| west and teensy_loader_cli [157] | $0 (Apache 2.0 and GPL-3.0) | Flashing the leg and hub boards over USB: west is Zephyr's command-line tool, and teensy_loader_cli is PJRC's command-line loader | west 1.5.0; teensy_loader_cli 2.3 | `west flash` rebuilds the image if needed and calls teensy_loader_cli through Zephyr's runner, started from a VS Code task | The board's program button must be pressed before each flash; no debugger support for this board [41] | ●●● |
+| west and teensy_loader_cli [175] | $0 (Apache 2.0 and GPL-3.0) | Flashing the leg and hub boards over USB: west is Zephyr's command-line tool, and teensy_loader_cli is PJRC's command-line loader | west 1.5.0; teensy_loader_cli 2.3 | `west flash` rebuilds the image if needed and calls teensy_loader_cli through Zephyr's runner, started from a VS Code task | The board's program button must be pressed before each flash; no debugger support for this board [41] | ●●● |
 | C++23 for the firmware [37] | $0 | Language standard of the leg and hub firmware | `CONFIG_STD_CPP23=y` with the full GNU C++ library | `std::expected` for error handling without exceptions and `std::byteswap` for byte order, both compiled in the test | Shared headers must avoid C++23 features, because the computer code uses C++20 | ●●● |
 | C++20 for the computer and shared code | $0 | Language standard of the computer program and of `common/` | `cxx_std_20` in CMake | Stable in GCC 13 and MSVC 14.51; `std::span` and `std::bit_cast` suit packet handling | C++23 library additions unavailable until MSVC 14.52 is adopted (section 10.4) | ●●● |
 
 ### 10.3 VS Code environment
 
-VS Code is a free source-code editor whose language support, build integration and debugging come from extensions. Three extensions make it a complete C++ environment for this project. CMake Tools reads `CMakePresets.json`, offers only the presets whose condition matches the current system, configures and builds the selected preset with Ninja, and passes the path of the built program to the debugger [148]. On Windows it also loads the MSVC environment before configuring a preset that sets the `architecture` and `toolset` fields with the `external` strategy [148], so VS Code need not be started from a Visual Studio developer prompt. The clangd language server, a background program built on the Clang compiler front end that analyzes code for the editor, provides navigation, completion and error checking from the `compile_commands.json` file that CMake writes for each build, so it follows the exact options of the active preset, including the firmware's; the Microsoft C/C++ extension supplies the debuggers. Table XXIII compares these extensions.
+VS Code is a free source-code editor whose language support, build integration and debugging come from extensions. Three extensions make it a complete C++ environment for this project. CMake Tools reads `CMakePresets.json`, offers only the presets whose condition matches the current system, configures and builds the selected preset with Ninja, and passes the path of the built program to the debugger [166]. On Windows it also loads the MSVC environment before configuring a preset that sets the `architecture` and `toolset` fields with the `external` strategy [166], so VS Code need not be started from a Visual Studio developer prompt. The clangd language server, a background program built on the Clang compiler front end that analyzes code for the editor, provides navigation, completion and error checking from the `compile_commands.json` file that CMake writes for each build, so it follows the exact options of the active preset, including the firmware's; the Microsoft C/C++ extension supplies the debuggers. Table XXVII compares these extensions.
 
 All three extensions are free. CMake Tools and clangd should be installed together with the C/C++ extension, whose IntelliSense engine, its own code analyzer, should be disabled so that clangd alone analyzes the code. A current clangd should be used: the clangd 18 packaged with Ubuntu 24.04 did not recognize `std::expected` in the firmware's GCC 14 library, while clangd 22.1.1 analyzed the firmware and computer sources without errors. The runner-up is the C/C++ extension's own IntelliSense, which is re-enabled by removing one line from `settings.json`.
 
-**TABLE XXIII: VS Code extensions**
+**TABLE XXVII: VS Code extensions**
 
 | Extension | Cost | Role | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| CMake Tools (`ms-vscode.cmake-tools`) [148] | $0 | Presets, configuration, building and the launch target | Reads `CMakePresets.json` directly; hides presets whose condition fails; loads the MSVC environment on Windows; supplies the built program's path to `launch.json` | Flashing is outside its scope and runs as a task | ●●● |
+| CMake Tools (`ms-vscode.cmake-tools`) [166] | $0 | Presets, configuration, building and the launch target | Reads `CMakePresets.json` directly; hides presets whose condition fails; loads the MSVC environment on Windows; supplies the built program's path to `launch.json` | Flashing is outside its scope and runs as a task | ●●● |
 | clangd (`llvm-vs-code-extensions.vscode-clangd`) | $0 | Navigation, completion and diagnostics | Uses the `compile_commands.json` of the active preset, so firmware and computer code are analyzed with their own options; the same analyzer on Linux and Windows; can download the clangd program itself | Needs `--query-driver` to read the Zephyr compiler's built-in header paths, and a `.clangd` file that removes two GCC-only options (both tested); conflicts with the C/C++ extension's IntelliSense, which must be disabled | ●●● |
-| C/C++ (`ms-vscode.cpptools`) [149] | $0 | Debugging the computer program | One `launch.json` serves both systems: `cppdbg` with GDB on Linux and `cppvsdbg` on Windows | Its IntelliSense duplicates clangd and is disabled; the Teensy firmware cannot be debugged, because the board has no debug probe | ●●● |
+| C/C++ (`ms-vscode.cpptools`) [167] | $0 | Debugging the computer program | One `launch.json` serves both systems: `cppdbg` with GDB on Linux and `cppvsdbg` on Windows | Its IntelliSense duplicates clangd and is disabled; the Teensy firmware cannot be debugged, because the board has no debug probe | ●●● |
 
 The environment consists of the files below, all stored in the repository so that every developer receives the same configuration. On the robot, the computer code is built natively on the Jetson with the `linux-gcc` preset; cross-compiling from a laptop is faster but more complex to set up.
 
@@ -1125,7 +1215,7 @@ robot/
     └── main.cpp             # estimator, controller, perception
 ```
 
-`CMakePresets.json` defines one computer preset per system and one firmware preset per board role. The `condition` field shows `linux-gcc` only on Linux and `windows-msvc` only on Windows, while the firmware presets appear on both. The `external` strategy for `architecture` and `toolset` tells CMake Tools to load the 64-bit MSVC environment before configuring [148][150].
+`CMakePresets.json` defines one computer preset per system and one firmware preset per board role. The `condition` field shows `linux-gcc` only on Linux and `windows-msvc` only on Windows, while the firmware presets appear on both. The `external` strategy for `architecture` and `toolset` tells CMake Tools to load the 64-bit MSVC environment before configuring [166][168].
 
 ```json
 {
@@ -1190,7 +1280,7 @@ robot/
 }
 ```
 
-The top-level `CMakeLists.txt` builds either the computer program or a Zephyr firmware image, depending on whether the preset defines `BOARD`. Building Zephyr through `find_package(Zephyr)` in plain CMake is a documented alternative to `west build` [156], and it lets one preset file drive both kinds of build.
+The top-level `CMakeLists.txt` builds either the computer program or a Zephyr firmware image, depending on whether the preset defines `BOARD`. Building Zephyr through `find_package(Zephyr)` in plain CMake is a documented alternative to `west build` [174], and it lets one preset file drive both kinds of build.
 
 ```cmake
 cmake_minimum_required(VERSION 3.28)
@@ -1327,7 +1417,7 @@ CompileFlags:
 }
 ```
 
-`.vscode/launch.json` starts the computer program built by the active preset, with GDB on Linux or the Visual Studio debugger on Windows [149]:
+`.vscode/launch.json` starts the computer program built by the active preset, with GDB on Linux or the Visual Studio debugger on Windows [167]:
 
 ```json
 {
@@ -1356,7 +1446,7 @@ CompileFlags:
 
 1. VS Code should be installed, and the recommended extensions accepted when the repository folder is first opened.
 2. The native compiler should be installed: GCC, GDB, CMake and Ninja from the system packages on Linux, or Visual Studio Community 2026 with the *Desktop development with C++* workload on Windows, plus CMake and Ninja.
-3. Zephyr's host tools and Python packages should be installed as described in the Zephyr getting-started guide, which uses `apt` on Ubuntu and `winget` on Windows and places west in a Python virtual environment [158]. CMake and the flashing tasks both need that environment, so it should be activated before VS Code is started, or its scripts folder added to `PATH`.
+3. Zephyr's host tools and Python packages should be installed as described in the Zephyr getting-started guide, which uses `apt` on Ubuntu and `winget` on Windows and places west in a Python virtual environment [176]. CMake and the flashing tasks both need that environment, so it should be activated before VS Code is started, or its scripts folder added to `PATH`.
 4. Zephyr 4.5.0 should be fetched with west. The Teensy needs only the NXP hardware layer and the CMSIS modules, which a project filter selects before the download:
 
    ```sh
@@ -1368,9 +1458,9 @@ CompileFlags:
    pip install -r zephyr/scripts/requirements-base.txt
    ```
 
-5. The Zephyr SDK 1.0.1 should be installed with its Arm toolchain and registered with CMake. `west sdk install` performs both steps [158]; alternatively, the downloaded SDK's setup script installs the toolchain with `-t arm-zephyr-eabi` and registers the SDK with `-c` on Linux (`setup.sh`), or with `/t arm-zephyr-eabi` and `/c` on Windows (`setup.cmd`) [159].
+5. The Zephyr SDK 1.0.1 should be installed with its Arm toolchain and registered with CMake. `west sdk install` performs both steps [176]; alternatively, the downloaded SDK's setup script installs the toolchain with `-t arm-zephyr-eabi` and registers the SDK with `-c` on Linux (`setup.sh`), or with `/t arm-zephyr-eabi` and `/c` on Windows (`setup.cmd`) [177].
 6. The `ZEPHYR_BASE` environment variable should point at the `zephyr` folder, as a user environment variable on Windows or in the shell profile on Linux, so that CMake Tools finds Zephyr.
-7. The teensy_loader_cli program should be on `PATH`: built from source on Linux, together with PJRC's udev rules (device-permission rules) so that the board can be flashed without administrator rights, and on Windows from the package for MSYS2, a distribution of Unix tools for Windows [157].
+7. The teensy_loader_cli program should be on `PATH`: built from source on Linux, together with PJRC's udev rules (device-permission rules) so that the board can be flashed without administrator rights, and on Windows from the package for MSYS2, a distribution of Unix tools for Windows [175].
 
 **Routine use in VS Code:**
 
@@ -1395,36 +1485,36 @@ These files were tested on October 31, 2026, on Ubuntu 24.04.5 with GCC 13.3.0, 
 
 ### 10.4 Alternatives considered: C++ language standards
 
-The C++ language is revised by the ISO C++ committee (WG21) every three years, and each revision, identified by its year, adds language features and standard-library components while keeping almost all earlier code valid. Compilers implement each revision gradually, so a new standard is usable only once every compiler in the project supports the features the code relies on. This project compiles the same shared headers with three compilers, GCC on Linux, MSVC on Windows and the Zephyr SDK's GCC 14.3 for the firmware, so the computer code is limited by the less capable of the first two, and the firmware by the C++ configuration that Zephyr offers. Zephyr 4.5.0 lets the firmware select any standard from C++98 to C++26, with C++11 as its default [37], and supports classes, exceptions, run-time type information and the standard library, but not the standard library's threads and mutexes [38]. The choice of standard determines which features are available, not the speed of code that uses the same features. Table XXIV compares the standards from C++11 to C++26 for the firmware and both computer compilers.
+The C++ language is revised by the ISO C++ committee (WG21) every three years, and each revision, identified by its year, adds language features and standard-library components while keeping almost all earlier code valid. Compilers implement each revision gradually, so a new standard is usable only once every compiler in the project supports the features the code relies on. This project compiles the same shared headers with three compilers, GCC on Linux, MSVC on Windows and the Zephyr SDK's GCC 14.3 for the firmware, so the computer code is limited by the less capable of the first two, and the firmware by the C++ configuration that Zephyr offers. Zephyr 4.5.0 lets the firmware select any standard from C++98 to C++26, with C++11 as its default [37], and supports classes, exceptions, run-time type information and the standard library, but not the standard library's threads and mutexes [38]. The choice of standard determines which features are available, not the speed of code that uses the same features. Table XXVIII compares the standards from C++11 to C++26 for the firmware and both computer compilers.
 
-The firmware should use C++23 and the computer and shared code C++20, at no cost. Zephyr enables C++23 with one configuration option, and the firmware test compiled `std::expected` and `std::byteswap` with the SDK's GCC 14.3, so the firmware gains error handling without exceptions. MSVC 14.51 still labels its C++23 mode a preview [154], so the computer code should remain at C++20, which GCC 16.1 has also adopted as its default [160], until MSVC 14.52, reported on October 27, 2026 to make C++23 production-ready [155], is released and adopted. Headers in `common/` should use only C++20 features so that they compile identically in both builds. C++20 for both the firmware and the computer is the runner-up, and C++26 should not be used until all three compilers support it outside experimental modes.
+The firmware should use C++23 and the computer and shared code C++20, at no cost. Zephyr enables C++23 with one configuration option, and the firmware test compiled `std::expected` and `std::byteswap` with the SDK's GCC 14.3, so the firmware gains error handling without exceptions. MSVC 14.51 still labels its C++23 mode a preview [172], so the computer code should remain at C++20, which GCC 16.1 has also adopted as its default [178], until MSVC 14.52, reported on October 27, 2026 to make C++23 production-ready [173], is released and adopted. Headers in `common/` should use only C++20 features so that they compile identically in both builds. C++20 for both the firmware and the computer is the runner-up, and C++26 should not be used until all three compilers support it outside experimental modes.
 
-**TABLE XXIV: C++ language standards for the firmware and the computer**
+**TABLE XXVIII: C++ language standards for the firmware and the computer**
 
 | Standard | Cost | Main additions | Zephyr 4.5 firmware (SDK GCC 14.3) | Linux computer (GCC 13) | Windows computer (MSVC 14.51) | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C++11 | $0 | `auto`, lambdas, move semantics, `constexpr`, `std::atomic` | Zephyr's default (`CONFIG_STD_CPP11`) [37] | Supported | No C++11 mode; `/std:c++14` is the oldest | Widest compatibility with older libraries | No `std::optional`, `std::span` or concepts; dated style | ●○○ |
 | C++14 | $0 | Generic lambdas, relaxed `constexpr`, `std::make_unique` | Supported | Supported | Supported; MSVC's default mode | Small step beyond C++11 | Same gaps as C++11 | ●○○ |
 | C++17 | $0 | `std::optional`, `std::variant`, `std::string_view`, `if constexpr`, structured bindings | Supported | Supported | Supported (`/std:c++17`) | Mature and widely used in embedded C++ | No concepts, `std::span` or designated initializers | ●●○ |
-| C++20 | $0 | Concepts, `std::span`, `std::bit_cast`, designated initializers, `consteval`, coroutines, modules | Supported (`CONFIG_STD_CPP20`) | Supported, except modules: CMake scans modules only with GCC 14 or newer [151] | Supported (`/std:c++20`) | Stable in all three compilers; `std::span` and `std::bit_cast` suit packet handling | Modules are not usable across the three builds | ●●● for the computer and shared code |
-| C++23 | $0 | `std::expected`, `std::print`, `std::byteswap`, deducing `this` | Supported (`CONFIG_STD_CPP23`); `std::expected` and `std::byteswap` compiled in the test | Partly supported; `std::print` and other library features need GCC 14 | Preview (`/std:c++23preview`) in 14.51 [154]; the 14.52 release candidate is reported production-ready [155] | `std::expected` handles errors without exceptions; `std::byteswap` handles byte order | Not yet stable in MSVC 14.51; library gaps in GCC 13 | ●●● for the firmware; ●●○ for the computer until MSVC 14.52 is adopted |
-| C++26 | $0 | Static reflection, contracts, `std::execution` | Selectable (`CONFIG_STD_CPP26`) [37], but the SDK's GCC 14.3 lacks reflection and contracts | GCC 16.1 offers reflection and contracts as experimental features [160]; GCC 13 has neither | Only through `/std:c++latest`, with no documented C++26 support [154] | Reflection could generate packet serialization and logging code from struct definitions | Completed by WG21 in March 2026 [161]; no compiler in this project supports it fully | ✗ for now |
+| C++20 | $0 | Concepts, `std::span`, `std::bit_cast`, designated initializers, `consteval`, coroutines, modules | Supported (`CONFIG_STD_CPP20`) | Supported, except modules: CMake scans modules only with GCC 14 or newer [169] | Supported (`/std:c++20`) | Stable in all three compilers; `std::span` and `std::bit_cast` suit packet handling | Modules are not usable across the three builds | ●●● for the computer and shared code |
+| C++23 | $0 | `std::expected`, `std::print`, `std::byteswap`, deducing `this` | Supported (`CONFIG_STD_CPP23`); `std::expected` and `std::byteswap` compiled in the test | Partly supported; `std::print` and other library features need GCC 14 | Preview (`/std:c++23preview`) in 14.51 [172]; the 14.52 release candidate is reported production-ready [173] | `std::expected` handles errors without exceptions; `std::byteswap` handles byte order | Not yet stable in MSVC 14.51; library gaps in GCC 13 | ●●● for the firmware; ●●○ for the computer until MSVC 14.52 is adopted |
+| C++26 | $0 | Static reflection, contracts, `std::execution` | Selectable (`CONFIG_STD_CPP26`) [37], but the SDK's GCC 14.3 lacks reflection and contracts | GCC 16.1 offers reflection and contracts as experimental features [178]; GCC 13 has neither | Only through `/std:c++latest`, with no documented C++26 support [172] | Reflection could generate packet serialization and logging code from struct definitions | Completed by WG21 in March 2026 [179]; no compiler in this project supports it fully | ✗ for now |
 
-Bare-metal firmware built with Teensyduino 1.62 uses GCC 11.3.1 [162], so on that path the C++23 features in Table XXIV would be only partly available.
+Bare-metal firmware built with Teensyduino 1.62 uses GCC 11.3.1 [180], so on that path the C++23 features in Table XXVIII would be only partly available.
 
 ### 10.5 Alternatives considered: build back ends
 
-A build back end reads a dependency graph of source files and outputs, and runs the compiler only for outputs whose inputs have changed. CMake calls these back ends generators and delegates compilation to one of them, selected with `-G` or the `generator` field in a preset. Back ends differ in speed, parallelism, platform support and support for C++20 modules, which require the build tool to scan sources for dependencies before compiling. Table XXV compares those back ends to show why Ninja is the recommended choice and what the alternatives would gain or lose. The `CMakeLists.txt` files are unchanged whichever back end is selected, so this choice is inexpensive to revisit.
+A build back end reads a dependency graph of source files and outputs, and runs the compiler only for outputs whose inputs have changed. CMake calls these back ends generators and delegates compilation to one of them, selected with `-G` or the `generator` field in a preset. Back ends differ in speed, parallelism, platform support and support for C++20 modules, which require the build tool to scan sources for dependencies before compiling. Table XXIX compares those back ends to show why Ninja is the recommended choice and what the alternatives would gain or lose. The `CMakeLists.txt` files are unchanged whichever back end is selected, so this choice is inexpensive to revisit.
 
-**TABLE XXV: Back ends that CMake can drive**
+**TABLE XXIX: Back ends that CMake can drive**
 
 | Back end (`-G`) | Cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- |
-| Ninja | Free (Apache 2.0) | Fastest builds, and fastest at checking that nothing changed. Uses all cores by default. One of the few back ends with C++20 module support (Ninja 1.11 or newer) [151]. Short, clean output. Since 2025 it can share build jobs with Make-based sub-builds [163] | Extra install (`apt install ninja-build`). `build.ninja` is not meant to be read or edited. Using every core can run an 8 GB Jetson out of memory on heavy code like Eigen or Pinocchio, so parallelism should be limited with `-j4` | ●●● |
+| Ninja | Free (Apache 2.0) | Fastest builds, and fastest at checking that nothing changed. Uses all cores by default. One of the few back ends with C++20 module support (Ninja 1.11 or newer) [169]. Short, clean output. Since 2025 it can share build jobs with Make-based sub-builds [181] | Extra install (`apt install ninja-build`). `build.ninja` is not meant to be read or edited. Using every core can run an 8 GB Jetson out of memory on heavy code like Eigen or Pinocchio, so parallelism should be limited with `-j4` | ●●● |
 | Ninja Multi-Config | Free | Debug and Release builds in one folder. Also supports modules | `CMAKE_BUILD_TYPE` is ignored and `--config` must be passed on every build. Slightly steeper learning curve | ●●○ |
 | Unix Makefiles (GNU Make) | Free (GPL-3.0) | Installed everywhere. Familiar. Allows building from any subfolder | Slower, especially when checking for changes. Parallel builds require `-j`. No C++20 module support. Noisy output | ●●○ |
 | Visual Studio 2022 / 2026 (MSBuild) | Community edition free for individuals; paid editions for companies | Best Windows debugger. Debug and Release in one solution. Supports modules | Windows only, so Linux and Windows would use different back ends. Does not fit Jetson or Teensy builds. Slower than Ninja | ●○○ |
-| FASTBuild (new in CMake 4.2 [164]) | Free | Built-in caching and builds spread across several machines | Newly added to CMake. Small Linux user base | ●○○ |
+| FASTBuild (new in CMake 4.2 [182]) | Free | Built-in caching and builds spread across several machines | Newly added to CMake. Small Linux user base | ●○○ |
 | Xcode | Free, macOS only | Native on macOS | Mac only. Not applicable to Jetson or Teensy builds | ✗ |
 | Windows Make variants (MinGW, MSYS, NMake, JOM, Watcom) | Free | Work with older Windows toolchains | Slow. Legacy. Ninja does the same job better on Windows | ✗ |
 | Green Hills MULTI | Commercial, quote only | Certified commercial embedded toolchain | Expensive. Nothing on the robot needs it | ✗ |
@@ -1434,9 +1524,9 @@ The `ninja` program can also be replaced by others that read the same files: sam
 
 ### 10.6 Alternatives considered: CMake and the tools that could replace it
 
-A build description tool, sometimes called a meta-build system, records how a project is built (its sources, libraries, compiler options and dependencies) in a language independent of any one compiler or back end. Such tools differ in their language, how they locate third-party libraries, their support for cross-compilation, and the size of their ecosystem, which determines how many libraries already ship build files for them. Table XXVI compares CMake with the tools that could replace it. Each row is the build description that would be written in place of `CMakeLists.txt`, with CMake in the first row as the baseline, to show what switching would gain or cost. CMake remains the recommended tool, because nearly every library in the software stack already ships CMake support. Unlike the back-end choice, switching here later would require rewriting every build file.
+A build description tool, sometimes called a meta-build system, records how a project is built (its sources, libraries, compiler options and dependencies) in a language independent of any one compiler or back end. Such tools differ in their language, how they locate third-party libraries, their support for cross-compilation, and the size of their ecosystem, which determines how many libraries already ship build files for them. Table XXX compares CMake with the tools that could replace it. Each row is the build description that would be written in place of `CMakeLists.txt`, with CMake in the first row as the baseline, to show what switching would gain or cost. CMake remains the recommended tool, because nearly every library in the software stack already ships CMake support. Unlike the back-end choice, switching here later would require rewriting every build file.
 
-**TABLE XXVI: CMake and alternative build tools**
+**TABLE XXX: CMake and alternative build tools**
 
 | Tool | Build description language | License and cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
@@ -1459,39 +1549,39 @@ Pants and Please also exist, but they are monorepo tools with weak C++ support.
 
 ### 10.7 Alternatives considered: building and flashing the firmware
 
-Microcontroller firmware is built by cross-compilation, as described in section 10.2. The build must also compile the board's support code, link the program at the memory addresses defined by a linker script, convert the result to a file format the bootloader accepts, and transfer it to the board. With Zephyr, the SDK compiler and Zephyr's board files supply these steps; for bare-metal or FreeRTOS firmware, they come from `arm-none-eabi-gcc` and PJRC's Teensy core library, which is packaged for the Arduino IDE rather than for CMake. Table XXVII compares the ways to build and flash the firmware. Each option is judged mainly on how well it integrates with the CMake project for the computer, so both sides can share the same packet headers.
+Microcontroller firmware is built by cross-compilation, as described in section 10.2. The build must also compile the board's support code, link the program at the memory addresses defined by a linker script, convert the result to a file format the bootloader accepts, and transfer it to the board. With Zephyr, the SDK compiler and Zephyr's board files supply these steps; for bare-metal or FreeRTOS firmware, they come from `arm-none-eabi-gcc` and PJRC's Teensy core library, which is packaged for the Arduino IDE rather than for CMake. Table XXXI compares the ways to build and flash the firmware. Each option is judged mainly on how well it integrates with the CMake project for the computer, so both sides can share the same packet headers.
 
 Zephyr's own CMake build, flashed with `west flash`, is recommended at no cost, because it belongs to the selected RTOS and runs from the same presets as the computer code (section 10.3). For bare-metal or FreeRTOS firmware, the runner-up is a CMake toolchain file with teensy-cmake-macros, whose tested files are kept in section 10.9.
 
-**TABLE XXVII: Options for building and flashing the Teensy firmware**
+**TABLE XXXI: Options for building and flashing the Teensy firmware**
 
 | Option | Build system inside | License and cost | Advantages | Disadvantages | Rating with CMake |
 | --- | --- | --- | --- | --- | --- |
-| Zephyr CMake build [156], flashed with `west flash` and teensy_loader_cli [157] | CMake + Ninja | Apache 2.0 and GPL-3.0, $0 | Same presets, back end and editor as the computer code. Builds without west through `find_package(Zephyr)`. The SDK compiler runs on Linux and Windows [39]. Shares `packets.hpp` directly. Tested October 31, 2026 | Requires `ZEPHYR_BASE` and Zephyr's Python packages. Teensyduino libraries unavailable. The program button must be pressed before each flash | ●●● |
-| CMake toolchain file + teensy-cmake-macros [165], flashed with teensy_loader_cli [157] | CMake + Ninja | MIT and GPL-3.0, $0 | Same tools and editor as the computer. Shares `packets.hpp` directly. Straightforward to automate. Tested on Teensy 4.1; needs CMake 3.24 or newer. Generates the `.hex` file | Community-maintained. By default it builds a pinned fork of the Teensy core (`newdigate/teensy-cores`), so core versions must be tracked manually. Arduino libraries are imported one by one. No upload step, so a `teensy_loader_cli` target is added (section 10.9) | ●●● for bare metal or FreeRTOS |
-| PlatformIO | SCons | Apache 2.0, $0 | Supports Teensy 4.1 [166]. Downloads the compiler automatically. Library manager and unit tests | A second build system next to CMake: the Teensy code builds with `pio`, not `cmake`, so the two sides do not share one build | ●●○ |
+| Zephyr CMake build [174], flashed with `west flash` and teensy_loader_cli [175] | CMake + Ninja | Apache 2.0 and GPL-3.0, $0 | Same presets, back end and editor as the computer code. Builds without west through `find_package(Zephyr)`. The SDK compiler runs on Linux and Windows [39]. Shares `packets.hpp` directly. Tested October 31, 2026 | Requires `ZEPHYR_BASE` and Zephyr's Python packages. Teensyduino libraries unavailable. The program button must be pressed before each flash | ●●● |
+| CMake toolchain file + teensy-cmake-macros [183], flashed with teensy_loader_cli [175] | CMake + Ninja | MIT and GPL-3.0, $0 | Same tools and editor as the computer. Shares `packets.hpp` directly. Straightforward to automate. Tested on Teensy 4.1; needs CMake 3.24 or newer. Generates the `.hex` file | Community-maintained. By default it builds a pinned fork of the Teensy core (`newdigate/teensy-cores`), so core versions must be tracked manually. Arduino libraries are imported one by one. No upload step, so a `teensy_loader_cli` target is added (section 10.9) | ●●● for bare metal or FreeRTOS |
+| PlatformIO | SCons | Apache 2.0, $0 | Supports Teensy 4.1 [184]. Downloads the compiler automatically. Library manager and unit tests | A second build system next to CMake: the Teensy code builds with `pio`, not `cmake`, so the two sides do not share one build | ●●○ |
 | Arduino IDE 2 / arduino-cli + Teensyduino | Arduino builder | AGPL-3.0 / GPL-3.0, $0 | Official path. Every Teensy library works. Easiest start | Sketch-folder layout. Hard to share code with the computer project. Weak for tests | ●○○ |
-| PJRC's Makefile in the Teensy core | Make | Free | Official. Simple. Used as the base for scripted Teensy builds [167] | Not CMake. Libraries are managed by hand | ●○○ |
+| PJRC's Makefile in the Teensy core | Make | Free | Official. Simple. Used as the base for scripted Teensy builds [185] | Not CMake. Libraries are managed by hand | ●○○ |
 | NuttX | Make | Apache 2.0, $0 | Full Teensy port with CAN [43] | Its own build environment, separate from the main project | ●○○ |
 
 ### 10.8 Alternatives considered: tools that plug into CMake
 
-Beyond the build tool itself, several supporting tools shorten the edit-compile-test cycle. Compiler caches reuse earlier results when the same source is compiled again; faster linkers shorten the final link step; dependency managers download third-party libraries at pinned versions; and editor integrations use the compiler's own command lines to provide accurate code navigation. These are not build systems but add-ons that make a CMake project faster to build, easier to navigate and easier to test. Table XXVIII shows what each adds, to identify the few worth enabling from the start.
+Beyond the build tool itself, several supporting tools shorten the edit-compile-test cycle. Compiler caches reuse earlier results when the same source is compiled again; faster linkers shorten the final link step; dependency managers download third-party libraries at pinned versions; and editor integrations use the compiler's own command lines to provide accurate code navigation. These are not build systems but add-ons that make a CMake project faster to build, easier to navigate and easier to test. Table XXXII shows what each adds, to identify the few worth enabling from the start.
 
 Three of these are used from the start at no cost: presets, `compile_commands.json` with clangd, and CTest, all within VS Code (section 10.3). The ccache compiler cache should be added to the computer presets once it is installed on each machine, with embedded debug information on Windows, and mold may shorten links on Linux. CLion is the runner-up editor.
 
-**TABLE XXVIII: Supporting tools for CMake**
+**TABLE XXXII: Supporting tools for CMake**
 
 | Tool | What it does | License and cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| ccache / sccache | Cache compiler output | GPL-3.0 / Apache 2.0, $0 | Rebuilds after a clean drop from minutes to seconds. Turn on with `CMAKE_CXX_COMPILER_LAUNCHER=ccache`. Supports GCC and MSVC [168] | Uses disk space. The build fails if the preset names ccache and it is not installed. With MSVC, debug information must be embedded in the object files (`/Z7`), set with `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` in CMake 3.25 or newer [169] | ●●● |
+| ccache / sccache | Cache compiler output | GPL-3.0 / Apache 2.0, $0 | Rebuilds after a clean drop from minutes to seconds. Turn on with `CMAKE_CXX_COMPILER_LAUNCHER=ccache`. Supports GCC and MSVC [186] | Uses disk space. The build fails if the preset names ccache and it is not installed. With MSVC, debug information must be embedded in the object files (`/Z7`), set with `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` in CMake 3.25 or newer [187] | ●●● |
 | mold / lld | Faster linkers | MIT / Apache 2.0, $0 | Much faster links on the computer | mold does not link MSVC builds. Not used for the firmware, which keeps GNU ld and its linker script | ●●○ |
 | CMakePresets.json | Saved configurations | Part of CMake, $0 | One command per target. Read by VS Code, CLion and CI | Another file to keep current | ●●● |
 | FetchContent / CPM.cmake | Download dependencies at configure time | Part of CMake / MIT, $0 | Built in (CPM is a thin wrapper). Versions pinned in the repository | Slower first configure. Needs network access the first time | ●●○ |
 | vcpkg / Conan | Package managers | MIT, $0 | Prebuilt binaries for many libraries | Extra tool. Embedded support is weaker | ●○○ |
 | `compile_commands.json` + clangd | Code navigation | Part of CMake / Apache 2.0, $0 | Works in any editor. Turn on with `CMAKE_EXPORT_COMPILE_COMMANDS=ON` | None worth mentioning | ●●● |
 | CTest | Test runner built into CMake | Part of CMake, $0 | Runs unit tests for the controller math on the computer | Hardware tests still require a dedicated setup | ●●● |
-| Editors: VS Code + CMake Tools, CLion, Qt Creator | Code editing and debugging | VS Code and Qt Creator $0; CLion free for non-commercial use since May 2025 [170], paid for commercial use | All three read CMake projects and presets directly; VS Code is selected (section 10.3) | CLion needs a paid license if this becomes a product | ●●● |
+| Editors: VS Code + CMake Tools, CLion, Qt Creator | Code editing and debugging | VS Code and Qt Creator $0; CLion free for non-commercial use since May 2025 [188], paid for commercial use | All three read CMake projects and presets directly; VS Code is selected (section 10.3) | CLion needs a paid license if this becomes a product | ●●● |
 
 ### 10.9 Alternatives considered: bare-metal firmware build files
 
@@ -1539,9 +1629,9 @@ A leg is then flashed with `cmake --build --preset teensy --target upload_leg`, 
 
 ## 11. Hardware builds and budget
 
-Table XXIX itemizes three complete hardware configurations at different price points. The budget build uses low-cost serial-bus servos and omits the lidar, which suits a desktop-scale prototype for software development. The recommended build uses the components selected in sections 5–9. The premium build substitutes the actuators used in Unitree's own quadrupeds, an industrial-grade IMU and higher-end perception sensors. All three share the same microcontrollers, network and software, so code developed on one build carries over to the others.
+Table XXXIII itemizes three complete hardware configurations at different price points. The budget build uses low-cost serial-bus servos and omits the lidar, which suits a desktop-scale prototype for software development. The recommended build uses the components selected in sections 5–9. The premium build substitutes the actuators used in Unitree's own quadrupeds, an industrial-grade IMU and higher-end perception sensors. All three share the same microcontrollers, network and software, so code developed on one build carries over to the others.
 
-**TABLE XXIX: Hardware builds and budget**
+**TABLE XXXIII: Hardware builds and budget**
 
 | Part | Budget (desktop-scale robot) | Recommended | Premium |
 | --- | --- | --- | --- |
@@ -1557,7 +1647,7 @@ Table XXIX itemizes three complete hardware configurations at different price po
 
 Not included: battery, frame, feet and foot-contact sensors, actuator-bus transceivers (about $4–13 each, 4–8 per robot), Ethernet patch cables, a DC-DC supply for the switch, connectors and wiring. The premium IMU is converted from £407.55 at $1.34 per pound.
 
-All software in this plan is free for a research team: Zephyr and its SDK on the microcontrollers; PREEMPT_RT Linux, GCC, the sensor SDKs and the libraries in sections 7.5 and 7.6 on the computer; and VS Code, CMake, Ninja and the other tools in section 10. MSVC is free through Visual Studio Community for individuals, academic and open-source work, and non-enterprise organizations of up to five users; Microsoft defines an enterprise as an organization with more than 250 PCs or more than $1 million in annual revenue, and such an organization needs a paid Visual Studio license [147]. CLion, the runner-up editor, needs a paid license for commercial use.
+All software in this plan is free for a research team: Zephyr and its SDK on the microcontrollers; PREEMPT_RT Linux, GCC, the sensor SDKs and the libraries in sections 7.5 and 7.6 on the computer; and VS Code, CMake, Ninja and the other tools in section 10. MSVC is free through Visual Studio Community for individuals, academic and open-source work, and non-enterprise organizations of up to five users; Microsoft defines an enterprise as an organization with more than 250 PCs or more than $1 million in annual revenue, and such an organization needs a paid Visual Studio license [165]. CLion, the runner-up editor, needs a paid license for commercial use.
 
 ---
 
@@ -1742,50 +1832,68 @@ Numbers in square brackets throughout this study, such as [1], refer to the sour
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 129 | 4D LiDAR L2 (Unitree) | L2 field of view, range and point rate | https://unitree.com/L2/ |
-| 130 | Unitree L2 (RobotShop) | $477.80 incl. US tariffs | https://www.robotshop.com/products/unitree-4d-lidar-l2 |
-| 131 | Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
-| 132 | Mid-360 (Livox) | 40 m at 10%, 70 m at 80% reflectivity | https://www.livoxtech.com/jp/mid-360 |
-| 133 | Mid-360 specs (Livox) | PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
-| 134 | Livox Mid-360L (OpenELAB) | €739 reseller price | https://openelab.io/fr/products/livox-mid-360l-3d-lidar |
-| 135 | JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
-| 136 | JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
-| 137 | RoboSense Airy (AIFITLAB) | $1,099 price | https://aifitlab.com/collections/robot-lidar/products/robosense-airy-lidar |
-| 138 | RoboSense Airy Lite (Robotics Center) | $779 price, backorder | https://www.roboticscenter.ai/store/product/robosense-airy-lite |
-| 139 | Used Ouster OS0 (eBay) | Used price, about $2,200 | https://www.ebay.com/itm/376113952535 |
-| 140 | Used Ouster OS0 (eBay Germany) | Used price, about $6,000 | https://www.ebay.de/itm/376027752274 |
-| 141 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
-| 142 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
-| 143 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
+| 129 | Lidar for autonomous driving: the principles, challenges, and trends for automotive lidar and perception systems (arXiv) | Pulsed ToF and FMCW ranging; 905 nm silicon and 1550 nm InGaAs detectors; spinning, MEMS, flash and OPA steering; flash range usually below 100 m | https://arxiv.org/pdf/2004.08467 |
+| 130 | 3D ToF LiDAR in mobile robotics: a review (arXiv) | Four scanning categories with advantages and disadvantages; about 20 times more power allowed at 1550 nm than at 905 nm; OPA still experimental | https://arxiv.org/pdf/2202.11025 |
+| 131 | Introduction to Livox scanning features (Livox Wiki) | Non-repetitive scanning: coverage grows with integration time; spinning lidars keep fixed blind spots | https://livox-wiki-en.readthedocs.io/en/latest/introduction/livox_scanning_pattern.html |
+| 132 | OS0 Rev7 datasheet (AutonomouStuff) | 32–128 channels; up to 5,242,880 points/s; up to 254.3 Mbit/s single return; 14–20 W; 430 g; 100 Hz IMU; gigabit Ethernet; PTP | https://autonomoustuff.com/-/media/Images/Hexagon/Hexagon-Core/autonomousstuff/pdf/ouster-os0-rev7-datasheet.ashx |
+| 133 | 4D LiDAR L2 (Unitree) | L2 field of view, range, point rate, 0.05 m blind zone, rotating-mirror scanning, Class 1, 10 W, 230 g | https://unitree.com/L2/ |
+| 134 | Mid-360 specs (Livox) | 905 nm, Class 1; −7° to 52° vertical field; 0.1 m blind zone; 200,000 points/s; ICM-40609 IMU; 6.5 W, 9–27 V, 265 g, IP67; PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
+| 135 | LIO-SAM (GitHub) | BSD-3 license; ROS 1; only mechanical lidars supported; IMU bias estimation; last commit April 2023 | https://github.com/TixiaoShan/LIO-SAM |
+| 136 | KISS-ICP: in defense of point-to-point ICP (arXiv) | Constant-velocity deskewing without an IMU; IMU deskewing gives similar results; 38–51 Hz on KITTI | https://arxiv.org/pdf/2209.15397 |
+| 137 | FAST-LIO2: fast direct LiDAR-inertial odometry (arXiv) | Iterated Kalman filter with an incremental k-d tree; IMU-based motion compensation; up to 100 Hz; 10 Hz on an Arm board | https://arxiv.org/pdf/2107.06829 |
+| 138 | unilidar_sdk2 (GitHub, Unitree) | BSD-3 C++ SDK for the L2, precompiled for Linux x86-64 and Arm64; 1,036-byte packets of up to 300 points; per-point time step; software time sync; lidar-to-IMU offset | https://github.com/unitreerobotics/unilidar_sdk2 |
+| 139 | Livox LiDAR communication protocol, Mid360 (Livox Wiki) | 96 points per packet; 36-byte header; IMU at 50–500 Hz; PTP, gPTP and GPS timestamps | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/mid360/livox_eth_protocol_mid360.html |
+| 140 | Livox-SDK2 (GitHub) | MIT license; Linux and Windows 10/11; 14-byte and 8-byte Cartesian point formats | https://github.com/Livox-SDK/Livox-SDK2 |
+| 141 | Unitree L2 (RobotShop) | $477.80 incl. US tariffs | https://www.robotshop.com/products/unitree-4d-lidar-l2 |
+| 142 | Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
+| 143 | Mid-360 (Livox) | 40 m at 10%, 70 m at 80% reflectivity | https://www.livoxtech.com/jp/mid-360 |
+| 144 | Livox Mid-360L (OpenELAB) | €739 reseller price | https://openelab.io/fr/products/livox-mid-360l-3d-lidar |
+| 145 | JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
+| 146 | JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
+| 147 | RoboSense Airy (AIFITLAB) | $1,099 price | https://aifitlab.com/collections/robot-lidar/products/robosense-airy-lidar |
+| 148 | RoboSense Airy Lite (Robotics Center) | $779 price, backorder | https://www.roboticscenter.ai/store/product/robosense-airy-lite |
+| 149 | Used Ouster OS0 (eBay) | Used price, about $2,200 | https://www.ebay.com/itm/376113952535 |
+| 150 | Used Ouster OS0 (eBay Germany) | Used price, about $6,000 | https://www.ebay.de/itm/376027752274 |
+| 151 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
+| 152 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
+| 153 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
+| 154 | hdl_localization (GitHub) | BSD-2 license; ROS package; unscented Kalman filter with NDT matching against a global map; last commit July 2024 | https://github.com/koide3/hdl_localization |
+| 155 | glim (GitHub) | MIT license; ROS optional; spinning, non-repetitive and solid-state sensors; tested on Jetson Orin | https://github.com/koide3/glim |
+| 156 | Point-LIO (GitHub) | BSD-style license; ROS; designed for fast motion and severe vibration | https://github.com/hku-mars/Point-LIO |
+| 157 | small_gicp (GitHub) | MIT license; header-only C++17 ICP, GICP and VGICP; Linux, macOS and Windows builds | https://github.com/koide3/small_gicp |
+| 158 | Point Cloud Library (GitHub) | BSD license; MSVC builds on Windows | https://github.com/PointCloudLibrary/pcl |
+| 159 | libpointmatcher (GitHub) | BSD-3 license; Windows partially supported | https://github.com/ethz-asl/libpointmatcher |
+| 160 | FAST_LIO (GitHub) | GPL-2.0 license; ROS catkin build | https://github.com/hku-mars/FAST_LIO |
+| 161 | cartographer (GitHub) | Apache 2.0 license; real-time 2D and 3D SLAM; last commit January 2024 | https://github.com/cartographer-project/cartographer |
 
 ### 12.11 Development environment and toolchain
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 144 | CMake 4.4.0 release tracking (Red Hat Bugzilla) | CMake 4.4.0 released, July 2026 | https://bugzilla.redhat.com/show_bug.cgi?id=2452239 |
-| 145 | CMake 4.0.0 announcement (CMake Discourse) | Minimum versions below 3.5 no longer supported, March 2025 | https://discourse.cmake.org/t/cmake-4-0-0-available-for-download/13846 |
-| 146 | CMake 3.28.0 announcement (Kitware) | C++20 modules supported from 3.28 with Ninja and Visual Studio | https://www.kitware.com/cmake-3-28-0-available-for-download/ |
-| 147 | Visual Studio Community (Microsoft) | Free for individuals, academic and open-source use, and up to 5 users in non-enterprise organizations; enterprise defined as more than 250 PCs or $1 million in revenue | https://visualstudio.microsoft.com/vs/community/ |
-| 148 | CMake presets in CMake Tools (GitHub, Microsoft) | Preset support, preset conditions, MSVC environment for the `external` strategy | https://github.com/microsoft/vscode-cmake-tools/blob/903aad3/docs/cmake-presets.md |
-| 149 | Configure launch.json for C/C++ debugging (Visual Studio Code) | `cppdbg` and `cppvsdbg` debugger types | https://code.visualstudio.com/docs/cpp/launch-json-reference |
-| 150 | cmake-presets(7) (CMake) | `condition`, `hidden`, `inherits`, `architecture` and `toolset` fields | https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html |
-| 151 | cmake-cxxmodules manual (CMake) | Generators and compilers that support modules; Ninja 1.11 or newer; GCC 14 or newer for module scanning | https://cmake.org/cmake/help/git-stage/_sources/manual/cmake-cxxmodules.7.rst.txt |
-| 152 | g++ package in Ubuntu 24.04 (Ubuntu Packages) | GCC 13 is the default C++ compiler on Ubuntu 24.04 | https://packages.ubuntu.com/noble/g++ |
-| 153 | Setting up the Jetson Orin Nano Super dev kit on JetPack 7.2 (NVIDIA Developer Forums) | JetPack 7.2 is based on Ubuntu 24.04 | https://forums.developer.nvidia.com/t/setting-up-the-nvidia-jetson-orin-nano-super-dev-kit-on-jetpack-7-2-a-practical-guide-june-2026/372490 |
-| 154 | What's new for MSVC (Microsoft Learn) | MSVC 14.51 in Visual Studio 2026 18.6; `/std:c++20`, `/std:c++23preview` and `/std:c++latest` | https://learn.microsoft.com/en-us/cpp/overview/what-s-new-for-msvc |
-| 155 | MSVC 14.52 release candidate makes C++23 production-ready (Visual Studio Magazine) | MSVC 14.52 release candidate, October 27, 2026 | https://visualstudiomagazine.com/articles/2026/10/27/msvc-14-52-release-candidate-makes-cpp-23-production-ready.aspx |
-| 156 | Using Zephyr without west (Zephyr Project) | Building a Zephyr application with plain CMake and `find_package(Zephyr)` | https://docs.zephyrproject.org/latest/develop/west/without-west.html |
-| 157 | teensy-loader-cli package (MSYS2) | GPL-3.0 license, version 2.3, PJRC upstream; Windows package | https://packages.msys2.org/base/mingw-w64-teensy-loader-cli |
-| 158 | Getting started guide (Zephyr Project) | Host tools through `apt` and `winget`; Python virtual environment for west; `west sdk install` | https://docs.zephyrproject.org/latest/develop/getting_started/index.html |
-| 159 | template_setup_win, v1.0.1 (GitHub, Zephyr Project) | Windows setup script options `/t` (install a toolchain) and `/c` (register the CMake package) | https://github.com/zephyrproject-rtos/sdk-ng/blob/v1.0.1/scripts/template_setup_win |
-| 160 | GCC 16.1 released (GCC announce mailing list) | GCC 16.1, April 30, 2026; C++20 by default; experimental reflection and contracts | https://gcc.gnu.org/pipermail/gcc-announce/2026/000190.html |
-| 161 | C++26 (Wikipedia) | Standard completed by WG21 in March 2026 | https://en.wikipedia.org/wiki/C%2B%2B26 |
-| 162 | Teensyduino download (PJRC) | Teensyduino 1.62 with GCC 11.3.1 | https://www.pjrc.com/teensy/td_download.html |
-| 163 | Ninja merges jobserver support (TheBrokenRail) | Ninja shares build jobs with Make, 2025 | https://thebrokenrail.com/2025/06/30/ninja-jobserver.html |
-| 164 | CMake 4.2 release notes (CMake) | FASTBuild and Visual Studio 2026 generators added | https://cmake.org/cmake/help/v4.2/release/4.2.html |
-| 165 | teensy-cmake-macros (GitHub) | MIT license, tested on Teensy 4.1, CMake 3.24 or newer | https://www.github.com/newdigate/teensy-cmake-macros |
-| 166 | Teensy 4.1 board (PlatformIO docs) | PlatformIO supports Teensy 4.1 | https://docs.platformio.org/en/latest/boards/teensy/teensy41.html |
-| 167 | Reproducible development environment for Teensy (kummerlaender.eu) | Make-based Teensy core build and command-line flashing | https://blog.kummerlaender.eu/article/reproducible_development_environment_teensy/ |
-| 168 | Supported platforms, compilers and languages (ccache) | GCC and MSVC support | https://ccache.dev/platform-compiler-language-support.html |
-| 169 | MS Visual Studio (GitHub, ccache wiki) | Embedded debug information (`/Z7`) required with MSVC | https://github.com/ccache/ccache/wiki/MS-Visual-Studio |
-| 170 | CLion is now free for non-commercial use (JetBrains) | CLion free for non-commercial use, May 2025 | https://blog.jetbrains.com/clion/2025/05/clion-is-now-free-for-non-commercial-use/ |
+| 162 | CMake 4.4.0 release tracking (Red Hat Bugzilla) | CMake 4.4.0 released, July 2026 | https://bugzilla.redhat.com/show_bug.cgi?id=2452239 |
+| 163 | CMake 4.0.0 announcement (CMake Discourse) | Minimum versions below 3.5 no longer supported, March 2025 | https://discourse.cmake.org/t/cmake-4-0-0-available-for-download/13846 |
+| 164 | CMake 3.28.0 announcement (Kitware) | C++20 modules supported from 3.28 with Ninja and Visual Studio | https://www.kitware.com/cmake-3-28-0-available-for-download/ |
+| 165 | Visual Studio Community (Microsoft) | Free for individuals, academic and open-source use, and up to 5 users in non-enterprise organizations; enterprise defined as more than 250 PCs or $1 million in revenue | https://visualstudio.microsoft.com/vs/community/ |
+| 166 | CMake presets in CMake Tools (GitHub, Microsoft) | Preset support, preset conditions, MSVC environment for the `external` strategy | https://github.com/microsoft/vscode-cmake-tools/blob/903aad3/docs/cmake-presets.md |
+| 167 | Configure launch.json for C/C++ debugging (Visual Studio Code) | `cppdbg` and `cppvsdbg` debugger types | https://code.visualstudio.com/docs/cpp/launch-json-reference |
+| 168 | cmake-presets(7) (CMake) | `condition`, `hidden`, `inherits`, `architecture` and `toolset` fields | https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html |
+| 169 | cmake-cxxmodules manual (CMake) | Generators and compilers that support modules; Ninja 1.11 or newer; GCC 14 or newer for module scanning | https://cmake.org/cmake/help/git-stage/_sources/manual/cmake-cxxmodules.7.rst.txt |
+| 170 | g++ package in Ubuntu 24.04 (Ubuntu Packages) | GCC 13 is the default C++ compiler on Ubuntu 24.04 | https://packages.ubuntu.com/noble/g++ |
+| 171 | Setting up the Jetson Orin Nano Super dev kit on JetPack 7.2 (NVIDIA Developer Forums) | JetPack 7.2 is based on Ubuntu 24.04 | https://forums.developer.nvidia.com/t/setting-up-the-nvidia-jetson-orin-nano-super-dev-kit-on-jetpack-7-2-a-practical-guide-june-2026/372490 |
+| 172 | What's new for MSVC (Microsoft Learn) | MSVC 14.51 in Visual Studio 2026 18.6; `/std:c++20`, `/std:c++23preview` and `/std:c++latest` | https://learn.microsoft.com/en-us/cpp/overview/what-s-new-for-msvc |
+| 173 | MSVC 14.52 release candidate makes C++23 production-ready (Visual Studio Magazine) | MSVC 14.52 release candidate, October 27, 2026 | https://visualstudiomagazine.com/articles/2026/10/27/msvc-14-52-release-candidate-makes-cpp-23-production-ready.aspx |
+| 174 | Using Zephyr without west (Zephyr Project) | Building a Zephyr application with plain CMake and `find_package(Zephyr)` | https://docs.zephyrproject.org/latest/develop/west/without-west.html |
+| 175 | teensy-loader-cli package (MSYS2) | GPL-3.0 license, version 2.3, PJRC upstream; Windows package | https://packages.msys2.org/base/mingw-w64-teensy-loader-cli |
+| 176 | Getting started guide (Zephyr Project) | Host tools through `apt` and `winget`; Python virtual environment for west; `west sdk install` | https://docs.zephyrproject.org/latest/develop/getting_started/index.html |
+| 177 | template_setup_win, v1.0.1 (GitHub, Zephyr Project) | Windows setup script options `/t` (install a toolchain) and `/c` (register the CMake package) | https://github.com/zephyrproject-rtos/sdk-ng/blob/v1.0.1/scripts/template_setup_win |
+| 178 | GCC 16.1 released (GCC announce mailing list) | GCC 16.1, April 30, 2026; C++20 by default; experimental reflection and contracts | https://gcc.gnu.org/pipermail/gcc-announce/2026/000190.html |
+| 179 | C++26 (Wikipedia) | Standard completed by WG21 in March 2026 | https://en.wikipedia.org/wiki/C%2B%2B26 |
+| 180 | Teensyduino download (PJRC) | Teensyduino 1.62 with GCC 11.3.1 | https://www.pjrc.com/teensy/td_download.html |
+| 181 | Ninja merges jobserver support (TheBrokenRail) | Ninja shares build jobs with Make, 2025 | https://thebrokenrail.com/2025/06/30/ninja-jobserver.html |
+| 182 | CMake 4.2 release notes (CMake) | FASTBuild and Visual Studio 2026 generators added | https://cmake.org/cmake/help/v4.2/release/4.2.html |
+| 183 | teensy-cmake-macros (GitHub) | MIT license, tested on Teensy 4.1, CMake 3.24 or newer | https://www.github.com/newdigate/teensy-cmake-macros |
+| 184 | Teensy 4.1 board (PlatformIO docs) | PlatformIO supports Teensy 4.1 | https://docs.platformio.org/en/latest/boards/teensy/teensy41.html |
+| 185 | Reproducible development environment for Teensy (kummerlaender.eu) | Make-based Teensy core build and command-line flashing | https://blog.kummerlaender.eu/article/reproducible_development_environment_teensy/ |
+| 186 | Supported platforms, compilers and languages (ccache) | GCC and MSVC support | https://ccache.dev/platform-compiler-language-support.html |
+| 187 | MS Visual Studio (GitHub, ccache wiki) | Embedded debug information (`/Z7`) required with MSVC | https://github.com/ccache/ccache/wiki/MS-Visual-Studio |
+| 188 | CLion is now free for non-commercial use (JetBrains) | CLion free for non-commercial use, May 2025 | https://blog.jetbrains.com/clion/2025/05/clion-is-now-free-for-non-commercial-use/ |
