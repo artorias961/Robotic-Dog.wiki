@@ -1,31 +1,73 @@
 # Trade Study: Hardware and Software for a Quadruped Robot
 
-This study evaluates actuators, microcontrollers, real-time software, communication and timing, the central computer, perception sensors and build tools for a quadruped robot whose software is written in plain C++ without ROS.
+This study evaluates actuators, microcontrollers, real-time software, communication and timing, the central computer, perception sensors and the development environment for a quadruped robot whose software is written in plain C++ without ROS.
 
-**As of:** October 30, 2026
+**As of:** October 31, 2026
 **Prices:** USD, list or typical US retail, excluding shipping and sales tax. Memory shortages raised many board prices sharply in 2026; for example, LattePanda boards more than doubled and the Raspberry Pi 5 8 GB rose from $80 at launch to $180, so prices should be confirmed before purchase. Prices quoted in other currencies are converted at €1 = $1.117 [1], £1 = $1.34 [2] and A$1 = $0.7029 [3], with the original amount in parentheses.
 **Ratings:** ●●● strong · ●●○ adequate · ●○○ weak · ✗ not recommended, judged for this quadruped application as defined in section 2.
 
 ## Contents
 
-1. Summary
-2. Evaluation method
-3. System architecture
-4. Timing requirements
-5. Actuators and motor drivers
-6. Microcontrollers and RTOS
-7. Central computer and real-time software
-8. Communication and time sync
-9. Perception sensors
-10. Build system and toolchain
-11. Hardware builds and budget
-12. Sources
+1. [Summary](#1-summary)
+2. [Evaluation method](#2-evaluation-method)
+3. [System architecture](#3-system-architecture)
+4. [Timing requirements](#4-timing-requirements)
+5. [Actuators and motor drivers](#5-actuators-and-motor-drivers)
+    - [5.1 Integrated actuators](#51-integrated-actuators)
+    - [5.2 Standalone drivers (for custom motor and gearbox designs)](#52-standalone-drivers-for-custom-motor-and-gearbox-designs)
+6. [Microcontrollers and RTOS](#6-microcontrollers-and-rtos)
+    - [6.1 Microcontroller boards](#61-microcontroller-boards)
+    - [6.2 Body IMU](#62-body-imu)
+    - [6.3 RTOS for the microcontrollers](#63-rtos-for-the-microcontrollers)
+7. [Central computer and real-time software](#7-central-computer-and-real-time-software)
+    - [7.1 Central computer boards](#71-central-computer-boards)
+    - [7.2 Real-time operating system options](#72-real-time-operating-system-options)
+    - [7.3 Framework-free C++ building blocks](#73-framework-free-c-building-blocks)
+    - [7.4 Messaging between processes, without ROS](#74-messaging-between-processes-without-ros)
+    - [7.5 C++ libraries for custom algorithms](#75-c-libraries-for-custom-algorithms)
+    - [7.6 Performance add-ons and portability](#76-performance-add-ons-and-portability)
+8. [Communication and time sync](#8-communication-and-time-sync)
+    - [8.1 What each board computes](#81-what-each-board-computes)
+    - [8.2 Packets](#82-packets)
+    - [8.3 Link options](#83-link-options)
+    - [8.4 Advantages and disadvantages of each link](#84-advantages-and-disadvantages-of-each-link)
+    - [8.5 Latency budget](#85-latency-budget)
+    - [8.6 Time synchronization](#86-time-synchronization)
+    - [8.7 Timing hardware in the microcontrollers](#87-timing-hardware-in-the-microcontrollers)
+    - [8.8 Required timing resolution](#88-required-timing-resolution)
+    - [8.9 Keeping ML and DSP off the control path](#89-keeping-ml-and-dsp-off-the-control-path)
+9. [Perception sensors](#9-perception-sensors)
+    - [9.1 Depth cameras](#91-depth-cameras)
+    - [9.2 Lidars](#92-lidars)
+10. [Development environment and toolchain](#10-development-environment-and-toolchain)
+    - [10.1 Purpose of this section](#101-purpose-of-this-section)
+    - [10.2 Selected toolchain](#102-selected-toolchain)
+    - [10.3 VS Code environment](#103-vs-code-environment)
+    - [10.4 Alternatives considered: C++ language standards](#104-alternatives-considered-c-language-standards)
+    - [10.5 Alternatives considered: build back ends](#105-alternatives-considered-build-back-ends)
+    - [10.6 Alternatives considered: CMake and the tools that could replace it](#106-alternatives-considered-cmake-and-the-tools-that-could-replace-it)
+    - [10.7 Alternatives considered: building and flashing the firmware](#107-alternatives-considered-building-and-flashing-the-firmware)
+    - [10.8 Alternatives considered: tools that plug into CMake](#108-alternatives-considered-tools-that-plug-into-cmake)
+    - [10.9 Alternatives considered: bare-metal firmware build files](#109-alternatives-considered-bare-metal-firmware-build-files)
+11. [Hardware builds and budget](#11-hardware-builds-and-budget)
+12. [Sources](#12-sources)
+    - [12.1 Prices and exchange rates](#121-prices-and-exchange-rates)
+    - [12.2 Actuators and motor drivers](#122-actuators-and-motor-drivers)
+    - [12.3 Microcontrollers and IMUs](#123-microcontrollers-and-imus)
+    - [12.4 Microcontroller RTOS](#124-microcontroller-rtos)
+    - [12.5 Central computers](#125-central-computers)
+    - [12.6 Real-time software and libraries](#126-real-time-software-and-libraries)
+    - [12.7 Communication links](#127-communication-links)
+    - [12.8 Time synchronization](#128-time-synchronization)
+    - [12.9 Depth cameras](#129-depth-cameras)
+    - [12.10 Lidars](#1210-lidars)
+    - [12.11 Development environment and toolchain](#1211-development-environment-and-toolchain)
 
 ---
 
 ## 1. Summary
 
-The proposed architecture uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, a central computer running real-time Linux with plain C++, a depth camera on the nose and a 3D lidar on the back. All five Teensy boards communicate with the computer over 100 Mbit/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. The fastest loops run in the motor drivers and microcontrollers; balance, gait and perception run on the computer. All code, including the firmware, is built with CMake and Ninja from a single repository.
+The proposed architecture uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, a central computer running real-time Linux with plain C++, a depth camera on the nose and a 3D lidar on the back. All five Teensy boards communicate with the computer over 100 Mbit/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. The fastest loops run in the motor drivers and microcontrollers; balance, gait and perception run on the computer. The leg and hub firmware runs on the Zephyr real-time operating system and is written in C++23, and the computer code is written in C++20. All code is built with CMake and Ninja from a single repository in Visual Studio Code (VS Code), on Linux with the GCC compiler or on Windows with the Microsoft Visual C++ compiler (MSVC).
 
 Table I lists the recommended component for each layer of the robot, its cost and its runner-up, which is the option to adopt if the primary choice becomes unavailable or too expensive. Each choice results from the comparisons in sections 4–10, where every option is rated on performance, timing determinism, software support and cost.
 
@@ -35,7 +77,7 @@ Table I lists the recommended component for each layer of the robot, its cost an
 | --- | --- | --- | --- |
 | Actuators (×12) | SteadyWin GIM8108-8 with CAN driver | ~$214 each, ~$2,568 for 12 | Unitree GO-M8010-6 ($369 each) |
 | Leg and hub MCUs (×5) | Teensy 4.1 | $31.50 each, $157.50 for 5 | STM32 Nucleo-H753ZI ($27.59; Ethernet and an on-board debugger) |
-| MCU software | Bare-metal C++; Apache NuttX if task scheduling becomes complex | $0 | FreeRTOS |
+| MCU software | Zephyr RTOS 4.5, firmware in C++23 | $0 | FreeRTOS |
 | Link to the computer | 100 Mbit Ethernet with UDP through an 8-port gigabit switch | $44.49 (5 jack kits $19.50 + switch $24.99) | Full-duplex RS-485 through the hub (~$25–50 in parts) |
 | Time sync | 1 kHz sync wire from the hub to each leg | ~$0 | PTP (IEEE 1588) over the same Ethernet |
 | Body IMU | TDK ICM-42688-P on SPI | $88 breakout | Bosch BMI088 ($51) |
@@ -43,9 +85,11 @@ Table I lists the recommended component for each layer of the robot, its cost an
 | Computer software | Ubuntu with PREEMPT_RT, plain C++20 | $0 | Xenomai 4 |
 | Depth camera | RealSense D435i | $351 | Orbbec Gemini 335 ($264) |
 | Lidar | Unitree L2 (3D, built-in IMU) | $419 | Livox Mid-360 ($979) |
-| Build system | CMake + Ninja, one preset for the computer and one for the Teensy boards | $0 | Meson; PlatformIO for the Teensy firmware |
+| Development environment | VS Code with CMake Tools and clangd, on Linux or Windows | $0 | CLion with the same CMake presets |
+| Build system and compilers | CMake presets with Ninja; GCC on Linux and MSVC on Windows for the computer, Zephyr SDK for the firmware | $0 (MSVC under Visual Studio Community terms) | Meson |
+| Language standard | C++23 for the firmware; C++20 for the computer and shared code | $0 | C++20 for both |
 
-Hardware totals (Table XXV): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,053.11** premium.
+Hardware totals (Table XXIX): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,053.11** premium.
 
 ---
 
@@ -55,7 +99,7 @@ This study evaluates each candidate against five criteria, chosen for a research
 
 1. **Performance:** the measurable capability that matters for the component's role, such as peak torque, core speed, link latency, sensing range or point rate.
 2. **Timing determinism:** whether the component meets its rate and jitter budget from Table II, including bus load and worst-case latency.
-3. **Integration and software support:** the availability of C++ interfaces, drivers, documentation and an active community, and compatibility with plain C++, PREEMPT_RT Linux and CMake without ROS.
+3. **Integration and software support:** the availability of C++ interfaces, drivers, documentation and an active community, and compatibility with plain C++, PREEMPT_RT Linux and CMake without ROS, and the ability to build in VS Code on both Linux and Windows.
 4. **Cost:** the unit price in USD and the total for the quantity required, such as 12 actuators or 5 microcontrollers.
 5. **Availability and risk:** stock status, supplier continuity, license terms and technical maturity.
 
@@ -66,7 +110,7 @@ The criteria are weighed qualitatively for each component class, and the backgro
 - **●○○ weak:** usable only with significant compromises or in a secondary role.
 - **✗ not recommended:** fails at least one requirement for this robot.
 
-A rating with a qualifier, such as "●●○ with Jetson", applies only under the stated condition. Prices are list or typical US retail prices checked on October 29–30, 2026, excluding shipping and tax, and amounts in other currencies are converted at the rates given in the Prices note above. Specifications come from manufacturer data sheets and retailer listings, cited by number in square brackets. Software latency figures are engineering estimates and are labeled as such; wire times and bus loads are calculated.
+A rating with a qualifier, such as "●●○ with Jetson", applies only under the stated condition. Prices are list or typical US retail prices checked on October 29–31, 2026, excluding shipping and tax, and amounts in other currencies are converted at the rates given in the Prices note above. Specifications come from manufacturer data sheets and retailer listings, cited by number in square brackets. Software latency figures are engineering estimates and are labeled as such; wire times and bus loads are calculated.
 
 ---
 
@@ -148,7 +192,7 @@ A control loop is a periodic computation that reads sensors, computes a command 
 
 **DSP workloads** handled by the same processors:
 
-- Audio (voice commands, sound localization): 16–48 kHz sampling in 1–10 ms blocks over I2S with DMA. The Teensy platform provides a mature audio library for this purpose.
+- Audio (voice commands, sound localization): 16–48 kHz sampling in 1–10 ms blocks over I2S with DMA. Zephyr provides an I2S driver for the Teensy (section 6.3); PJRC's mature Teensy audio library is available only with the Teensyduino core.
 - Vibration and contact detection: FFTs or filters on IMU or motor current at 1–4 kHz.
 - Encoder filtering and velocity estimation: per sample, inside the control interrupt.
 - On the Cortex-M7, CMSIS-DSP with single-precision `float` keeps the computation on the hardware FPU.
@@ -243,26 +287,26 @@ The body IMU should be a raw 6-axis sensor on the hub's SPI bus, sampled at 1–
 
 ### 6.3 RTOS for the microcontrollers
 
-A real-time operating system (RTOS) is a lightweight kernel that guarantees bounded response times: a high-priority task, such as a 1 kHz joint controller, is always dispatched within a known worst-case delay regardless of other activity. General-purpose operating systems optimize average throughput and cannot offer this guarantee. On a microcontroller, an RTOS provides priority-preemptive scheduling, timers, inter-task messaging and synchronization; some also supply drivers, networking and file systems. The options differ mainly in scope. Minimal kernels such as FreeRTOS and ThreadX schedule tasks and leave drivers to the vendor SDK. Integrated platforms such as Zephyr and NuttX add portable drivers and POSIX-style interfaces at the cost of complexity. Certified commercial kernels such as VxWorks add safety documentation at significant cost, while bare-metal firmware uses no kernel and gives the lowest jitter but leaves all scheduling to the developer. Table VII compares these options for the Teensy 4.1.
+A real-time operating system (RTOS) is a lightweight kernel that guarantees bounded response times: a high-priority task, such as a 1 kHz joint controller, is always dispatched within a known worst-case delay regardless of other activity. General-purpose operating systems optimize average throughput and cannot offer this guarantee. On a microcontroller, an RTOS provides priority-preemptive scheduling, timers, inter-task messaging and synchronization; some also supply drivers, networking and file systems. The options differ mainly in scope: minimal kernels such as FreeRTOS and ThreadX schedule tasks and leave drivers to the vendor SDK. Integrated platforms such as Zephyr and NuttX add portable drivers and POSIX-style interfaces at the cost of complexity. Certified commercial kernels such as VxWorks add safety documentation at significant cost, while bare-metal firmware uses no kernel and gives the lowest jitter but leaves all scheduling to the developer. Table VII compares these options for the Teensy 4.1.
 
-The recommended starting point is bare-metal C++ on the Teensyduino core, with timer interrupts driving the control loop. Apache NuttX or FreeRTOS is warranted only if task scheduling becomes complex; NuttX has the most complete Teensy 4.1 port, including all three CAN buses. The firmware is built with CMake rather than the Arduino IDE (section 10.3).
+Zephyr 4.5.0, released on October 28, 2026 [34], is the recommended RTOS for the leg and hub controllers, at no cost under the Apache 2.0 license. Its Teensy 4.1 board files enable all three CAN controllers and the Ethernet controller [35], and it adds preemptive threads, a logging subsystem, a command shell, tracing and a BSD-socket network stack [36] whose Apache 2.0 license avoids the AGPL-3.0 terms of the usual bare-metal Ethernet library (section 8.4). The firmware can be written in C++23, which Zephyr selects with one configuration option [37], with the standard library, exceptions and run-time type information (RTTI) available [38] (section 10.4). The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [39], so the firmware builds in the same VS Code workspace as the computer code (section 10). The principal drawbacks are a steeper learning curve [40] and a Teensy port that is less widely used than the Teensyduino core (PJRC's Arduino-compatible support library), whose libraries do not run under Zephyr. FreeRTOS is the runner-up, as a smaller kernel that keeps the Teensyduino libraries, and bare-metal C++ remains the fallback if the measured jitter of the joint controller under Zephyr exceeds its budget in Table II. The next long-term-support release, Zephyr 4.6, is planned for April 2027 [34], and the firmware should move to it once it is released.
 
 **TABLE VII: RTOS options for the leg and hub microcontrollers**
 
 | RTOS | License and cost | C++ | Teensy 4.1 support | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bare metal (Teensyduino core) | Free | Native | Native; every Teensy library works | Lowest jitter; 4 dedicated interval timers, nested interrupt priorities, DMA | All scheduling is hand-designed; becomes difficult to maintain beyond ~5 concurrent tasks | ●●● |
-| Apache NuttX [34] | Apache 2.0, free | Yes (POSIX + libc++) | Official board: CAN on all 3 FlexCAN ports (CAN3 is FD), encoder, PWM, Ethernet, SD | POSIX threads like Linux; tickless mode down to 10 µs on a Teensy base-board config; powers the PX4 autopilot | Unix-style build; smaller community than FreeRTOS or Zephyr | ●●● |
-| FreeRTOS [35] | MIT, free | Yes (C API, C++ wrappers) | Community port via PlatformIO with a C++20 toolchain | Tiny, best-documented kernel; static allocation; very large example base | Port has no thread-safe Teensy drivers, so shared peripherals require application-level locking | ●●○ |
-| Zephyr [36] | Apache 2.0, free | Yes (C++17/20) | Official board, but only GPIO, I2C, UART, USB, SD and Ethernet are enabled; CAN requires custom devicetree work | Unified drivers, CAN-FD and sensor APIs, logging, tracing; same code across STM32 and nRF | Steep learning curve [37] (Kconfig, devicetree, west); thin Teensy port | ●●○ |
-| Eclipse ThreadX [38] | MIT since 2024, free | Yes | No Teensy board; generic Cortex-M7 port | Safety certified (IEC 61508, ISO 26262); very fast context switch | Board support layer must be written; community smaller since Microsoft transferred the project to Eclipse | ●●○ |
-| ChibiOS/RT [39] | GPL3 kernel, Apache HAL; zero-cost commercial license up to 500 cores [40] (reduced feature set, no source changes) | Yes (C++ wrapper) | No mainline Teensy port | Very fast kernel, excellent STM32 drivers; used in ArduPilot flight controllers | Best only on STM32; license terms more complex | ●○○ on Teensy, ●●● on STM32 |
+| Zephyr 4.5 [34] | Apache 2.0, free | C++98 to C++26 selectable [37]; standard library, exceptions and RTTI available [38] | Official board: all 3 FlexCAN ports and Ethernet enabled in the 4.5.0 board files [35]; GPIO, I2C, I2S, SPI, PWM, ADC, UART, USB, watchdog and SD card supported [41]; flashed with `west flash`; no debugger support | Threads, logging, shell and tracing; unified CAN-FD, sensor and network APIs; BSD sockets under Apache 2.0; SDK for Linux, macOS and Windows [39]; same code across STM32 and nRF | Steep learning curve [40] (Kconfig, devicetree, west); Teensy port less widely used than the Teensyduino core, whose libraries do not run under it; standard-library threads and mutexes unavailable [38] | ●●● |
+| FreeRTOS [42] | MIT, free | Yes (C API, C++ wrappers) | Community port via PlatformIO with a C++20 toolchain | Tiny, best-documented kernel; static allocation; very large example base; runs alongside the Teensyduino libraries | Port has no thread-safe Teensy drivers, so shared peripherals require application-level locking; no logging or networking of its own | ●●○ |
+| Bare metal (Teensyduino core) | Free | Native | Native; every Teensy library works | Lowest jitter; 4 dedicated interval timers, nested interrupt priorities, DMA | All scheduling is hand-designed; becomes difficult to maintain beyond ~5 concurrent tasks; no threads or logging framework | ●●○ |
+| Apache NuttX [43] | Apache 2.0, free | Yes (POSIX + libc++) | Official board: CAN on all 3 FlexCAN ports (CAN3 is FD), encoder, PWM, Ethernet, SD | POSIX threads like Linux; tickless mode down to 10 µs on a Teensy base-board config; powers the PX4 autopilot | Unix-style build, separate from the project's CMake presets and not evaluated on Windows; smaller community than FreeRTOS or Zephyr | ●●○ |
+| Eclipse ThreadX [44] | MIT since 2024, free | Yes | No Teensy board; generic Cortex-M7 port | Safety certified (IEC 61508, ISO 26262); very fast context switch | Board support layer must be written; community smaller since Microsoft transferred the project to Eclipse | ●●○ |
+| ChibiOS/RT [45] | GPL3 kernel, Apache HAL; zero-cost commercial license up to 500 cores [46] (reduced feature set, no source changes) | Yes (C++ wrapper) | No mainline Teensy port | Very fast kernel, excellent STM32 drivers; used in ArduPilot flight controllers | Best only on STM32; license terms more complex | ●○○ on Teensy, ●●● on STM32 |
 | QP/C++ active objects | GPL or paid commercial | Native C++ | Runs bare-metal on any Cortex-M or on top of an RTOS | Event-driven state machines fit gait modes, fault handling and leg state logic; no blocking calls | Different programming model to learn | ●●○ as a layer |
 | RTEMS | BSD-2, free | Yes (POSIX) | No Teensy port | Space-grade heritage, multicore support | Aimed at bigger processors; heavier setup | ●○○ |
 | RT-Thread | Apache 2.0, free | Yes | No Teensy port | Rich components; strong Chinese MCU ecosystem | Thinner English documentation | ●○○ |
 | µC/OS-III | Apache 2.0, free | Yes | Generic Cortex-M7 port | Mature, well-documented kernel with a textbook | Smaller community today | ●○○ |
-| SEGGER embOS [41] | Free non-commercial; commercial $4,980 (object) or $7,480 (source) per core and compiler | Yes | Generic Cortex-M7 port | Excellent tooling (SystemView timing traces) | Closed source; paid for products | ●○○ |
-| Mbed OS | Free, but end of life July 2026 | Yes | — | — | Archived by Arm [42]; do not start new work on it | ✗ |
+| SEGGER embOS [47] | Free non-commercial; commercial $4,980 (object) or $7,480 (source) per core and compiler | Yes | Generic Cortex-M7 port | Excellent tooling (SystemView timing traces) | Closed source; paid for products | ●○○ |
+| Mbed OS | Free, but end of life July 2026 | Yes | — | — | Archived by Arm [48]; do not start new work on it | ✗ |
 | VxWorks, INTEGRITY, SafeRTOS | Commercial, quote only | Yes | — | Certified for aviation, automotive, medical | Cost and paperwork; unnecessary for a research prototype | ✗ |
 
 **RTOS features relevant to a quadruped**, regardless of the kernel selected:
@@ -290,25 +334,25 @@ The Jetson Orin Nano Super ($399) is the recommended central computer, because i
 
 | Board | Cost | CPU | RAM | Accelerator | Power | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| NVIDIA Jetson Orin Nano Super dev kit | $399 since July 2026 [43] (was $249) | 6-core Cortex-A78AE | 8 GB | 67 TOPS GPU with CUDA | 7–25 W [44] | Runs every camera evaluated, including ZED; GPU for neural networks; PREEMPT_RT kernel available | Price rose from $249 in July 2026; successor Orin Nano 2 [45] (~2× inference) ships in the first half of 2027 | ●●● |
-| Raspberry Pi 5 (8 GB) | $180 as of Oct 1, 2026 [46] (launched at $80); 16 GB $305 | 4× Cortex-A76, 2.4 GHz | 8 GB | None built in | — | Very large community; Ubuntu's real-time kernel has a Pi variant [47]; lowest cost of the capable boards | No neural-network accelerator; tight on CPU for SLAM, vision and control at once; price more than doubled since launch | ●●○ |
-| Radxa ROCK 5B+ [48] | ~$251 (8 GB, mid-2026 listing) | RK3588, 8 cores | 8–32 GB | 6 TOPS NPU | — | About twice the CPU of a Pi 5; NPU; up to 32 GB | Linux support less polished | ●●○ |
-| LattePanda IOTA [49] | $339 (8 GB), $459 (16 GB); both currently unavailable | Intel N150, 4 cores | 8–16 GB | Intel integrated GPU | 6–15 W | Palm-sized x86 with an RP2040 co-processor; every SDK installs as on a laptop | Weak for neural networks; currently unavailable | ●●○ |
-| LattePanda Mu [50] | $359 (N100, 8 GB) to $599 (N305, 16 GB), plus a $39–89 carrier | Intel N100 (4 cores) or N305 (8 cores) | 8–16 GB | Integrated GPU | — | Compute module, allowing a custom carrier board to be integrated into the body later | High price plus a separate carrier board | ●○○ (price) |
+| NVIDIA Jetson Orin Nano Super dev kit | $399 since July 2026 [49] (was $249) | 6-core Cortex-A78AE | 8 GB | 67 TOPS GPU with CUDA | 7–25 W [50] | Runs every camera evaluated, including ZED; GPU for neural networks; PREEMPT_RT kernel available | Price rose from $249 in July 2026; successor Orin Nano 2 [51] (~2× inference) ships in the first half of 2027 | ●●● |
+| Raspberry Pi 5 (8 GB) | $180 as of Oct 1, 2026 [52] (launched at $80); 16 GB $305 | 4× Cortex-A76, 2.4 GHz | 8 GB | None built in | — | Very large community; Ubuntu's real-time kernel has a Pi variant [53]; lowest cost of the capable boards | No neural-network accelerator; tight on CPU for SLAM, vision and control at once; price more than doubled since launch | ●●○ |
+| Radxa ROCK 5B+ [54] | ~$251 (8 GB, mid-2026 listing) | RK3588, 8 cores | 8–32 GB | 6 TOPS NPU | — | About twice the CPU of a Pi 5; NPU; up to 32 GB | Linux support less polished | ●●○ |
+| LattePanda IOTA [55] | $339 (8 GB), $459 (16 GB); both currently unavailable | Intel N150, 4 cores | 8–16 GB | Intel integrated GPU | 6–15 W | Palm-sized x86 with an RP2040 co-processor; every SDK installs as on a laptop | Weak for neural networks; currently unavailable | ●●○ |
+| LattePanda Mu [56] | $359 (N100, 8 GB) to $599 (N305, 16 GB), plus a $39–89 carrier | Intel N100 (4 cores) or N305 (8 cores) | 8–16 GB | Integrated GPU | — | Compute module, allowing a custom carrier board to be integrated into the body later | High price plus a separate carrier board | ●○○ (price) |
 | LattePanda Mu Ultra | $599 (Core Ultra 5 226V) / $699 (Core Ultra 7 256V), 16 GB | Intel Core Ultra | 16 GB | Intel NPU and Arc GPU | — | Newest Mu; strong CPU and NPU in a module | High price; needs a carrier board | ●●○ |
-| LattePanda Sigma [51] | $709 (16 GB), $819 (32 GB) | Core i5-1340P, 12 cores / 16 threads | 16–32 GB | Iris Xe | Up to 44 W [52] | Fastest CPU in this size | High power draw drains a quadruped-scale battery quickly; high price | ●○○ |
-| LattePanda 3 Delta 864 [51] | $369 (back order) | Celeron N5105, 4 cores | 8 GB | — | — | x86 compatibility | Older generation; back-ordered | ✗ |
-| AMD Kria KR260 [53] | $349 | 4× Cortex-A53 + 2× Cortex-R5F real-time cores + FPGA | 4 GB | FPGA fabric | — | On-chip real-time cores and FPGA fabric | Requires FPGA skills; A53 cores are slow for perception; 4 GB RAM | ●○○ |
-| TUL PYNQ-Z2 [54] | $129 | 2× Cortex-A9, 650 MHz + Zynq-7020 FPGA [55] | 512 MB | FPGA fabric | — | Well suited to learning FPGA motor control or DSP; low cost | Too weak and USB 2.0-limited as the main computer | ✗ as main computer, ●○○ as an FPGA side board |
-| Jetson Orin NX 16 GB | $999 module (1,000-unit price) [43] plus a carrier board | 8-core Cortex-A78AE | 16 GB | CUDA GPU, faster than Orin Nano | — | Same software as Orin Nano with more headroom | Module price plus a carrier board | ●●○ |
+| LattePanda Sigma [57] | $709 (16 GB), $819 (32 GB) | Core i5-1340P, 12 cores / 16 threads | 16–32 GB | Iris Xe | Up to 44 W [58] | Fastest CPU in this size | High power draw drains a quadruped-scale battery quickly; high price | ●○○ |
+| LattePanda 3 Delta 864 [57] | $369 (back order) | Celeron N5105, 4 cores | 8 GB | — | — | x86 compatibility | Older generation; back-ordered | ✗ |
+| AMD Kria KR260 [59] | $349 | 4× Cortex-A53 + 2× Cortex-R5F real-time cores + FPGA | 4 GB | FPGA fabric | — | On-chip real-time cores and FPGA fabric | Requires FPGA skills; A53 cores are slow for perception; 4 GB RAM | ●○○ |
+| TUL PYNQ-Z2 [60] | $129 | 2× Cortex-A9, 650 MHz + Zynq-7020 FPGA [61] | 512 MB | FPGA fabric | — | Well suited to learning FPGA motor control or DSP; low cost | Too weak and USB 2.0-limited as the main computer | ✗ as main computer, ●○○ as an FPGA side board |
+| Jetson Orin NX 16 GB | $999 module (1,000-unit price) [49] plus a carrier board | 8-core Cortex-A78AE | 16 GB | CUDA GPU, faster than Orin Nano | — | Same software as Orin Nano with more headroom | Module price plus a carrier board | ●●○ |
 | Jetson AGX Orin 64 GB dev kit | $3,499 (was $1,999) | 12-core Cortex-A78AE | 64 GB | 275 TOPS | Up to 60 W | Very high GPU throughput; 64 GB | Exceeds requirements; heavy and power-hungry for a small robot | ●○○ |
-| Jetson AGX Thor dev kit | $5,499 (was $3,499) | 14-core Arm | 128 GB | Blackwell GPU | 40–130 W [56] | Highest compute evaluated | Designed for humanoids; cost and power far exceed this robot's needs | ✗ |
+| Jetson AGX Thor dev kit | $5,499 (was $3,499) | 14-core Arm | 128 GB | Blackwell GPU | 40–130 W [62] | Highest compute evaluated | Designed for humanoids; cost and power far exceed this robot's needs | ✗ |
 
-All central-computer code can be developed on a laptop running Ubuntu's real-time kernel, with the Teensy boards connected to the same switch, and later moved to the robot's computer. Plain C++ and POSIX threads port unchanged between x86 and ARM.
+All central-computer code can be developed on a laptop running Ubuntu's real-time kernel, with the Teensy boards connected to the same switch, and later moved to the robot's computer. Plain C++ and POSIX threads port unchanged between x86 and ARM. The same C++20 code also builds on a Windows laptop with MSVC (section 10), provided that operating-system calls, such as the real-time thread setup in section 7.3 and the UDP sockets of section 8, are kept behind a small platform layer with one implementation per system. Real-time timing should be measured only on Linux, because Windows offers no comparable latency guarantee without the commercial extensions in Table IX.
 
 ### 7.2 Real-time operating system options
 
-A standard Linux kernel is designed for throughput: it can delay a waiting high-priority thread while it completes other work, which produces occasional latency spikes of several milliseconds. Real-time variants bound this worst-case latency, measured as the delay between a timer expiring and the waiting thread running. PREEMPT_RT achieves this by making nearly all kernel code preemptible. It has been part of the mainline kernel since 6.12 [57] on x86, ARM64 and RISC-V, it is free, and applications are written in plain C++ against POSIX threads. Dual-kernel systems such as Xenomai run a small real-time co-kernel beside Linux for lower latency, at the cost of a separate programming interface, while commercial RTOSes such as QNX replace Linux entirely and lose most of its device drivers. Table IX compares these options by cost, typical worst-case latency, tooling and suitability.
+A standard Linux kernel is designed for throughput: it can delay a waiting high-priority thread while it completes other work, which produces occasional latency spikes of several milliseconds. Real-time variants bound this worst-case latency, measured as the delay between a timer expiring and the waiting thread running. PREEMPT_RT achieves this by making nearly all kernel code preemptible. It has been part of the mainline kernel since 6.12 [63] on x86, ARM64 and RISC-V, it is free, and applications are written in plain C++ against POSIX threads. Dual-kernel systems such as Xenomai run a small real-time co-kernel beside Linux for lower latency, at the cost of a separate programming interface, while commercial RTOSes such as QNX replace Linux entirely and lose most of its device drivers. Table IX compares these options by cost, typical worst-case latency, tooling and suitability.
 
 The recommended configuration is Ubuntu 26.04 with its real-time kernel, plain C++20, and one or two isolated CPU cores for the control threads. Loops faster than 1 kHz remain on the Teensy boards.
 
@@ -316,13 +360,13 @@ The recommended configuration is Ubuntu 26.04 with its real-time kernel, plain C
 
 | Option | Cost | Worst-case latency (typical) | C++ / tooling | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- |
-| PREEMPT_RT Linux + plain C++ | Free; Ubuntu 26.04 installs it with `apt install ubuntu-realtime` [58]; free Ubuntu Pro on up to 5 machines [59] for 22.04 and 24.04 | Tens of µs on tuned hardware | Any compiler, gdb, perf, all Linux drivers (RealSense, lidar SDKs, CUDA) | Normal Linux development; same code runs on a laptop | Must tune BIOS, CPU frequency and core isolation; some GPU drivers add latency | ●●● |
+| PREEMPT_RT Linux + plain C++ | Free; Ubuntu 26.04 installs it with `apt install ubuntu-realtime` [64]; free Ubuntu Pro on up to 5 machines [65] for 22.04 and 24.04 | Tens of µs on tuned hardware | Any compiler, gdb, perf, all Linux drivers (RealSense, lidar SDKs, CUDA) | Normal Linux development; same code runs on a laptop | Must tune BIOS, CPU frequency and core isolation; some GPU drivers add latency | ●●● |
 | Stock Linux + plain C++ (no RT kernel) | Free | Usually under 100 µs, but occasional multi-ms spikes | Same | Zero setup; fine for perception and planning | Not trustworthy for a 1 kHz balance loop | ●●○ if the MCUs close all fast loops |
-| Xenomai 4 (EVL) [60] dual kernel | Free (GPL / LGPL / MIT) | 7.7 µs max under full CPU, memory and GPU stress [61] on an RK3588 board | C/C++ via libevl; real-time threads must use EVL calls only | Lowest latency possible on Linux hardware | Patched kernel per board; real-time code cannot use normal Linux calls | ●●○ |
-| PREEMPT_RT on NVIDIA Jetson | Free | Tens of µs | JetPack + CUDA | GPU vision and real-time control on one board; Seeed ships prebuilt RT kernel packages [62] | Kernel builds can be error-prone; users report boot issues on some carriers | ●●● if Jetson is the computer |
-| QNX SDP 8.0 [63] | Free for non-commercial use; paid license for products | Low µs (microkernel RTOS) | POSIX C++, Momentics IDE | True RTOS on x86 and Raspberry Pi; valuable for learning | Closed source; few drivers for depth cameras, lidars or GPUs | ●○○ for this robot |
-| IntervalZero RTX64 [64] (Windows) | Commercial, quote only | Low µs | Visual Studio C/C++; dedicates 1–63 cores to real time | Retains Windows for the user interface | Cost; Windows only; exceeds requirements here | ●○○ |
-| TenAsys INtime [65] (Windows) | Commercial, quote only | Low µs | Visual Studio | Hard real time next to Windows | Cost; Windows only | ●○○ |
+| Xenomai 4 (EVL) [66] dual kernel | Free (GPL / LGPL / MIT) | 7.7 µs max under full CPU, memory and GPU stress [67] on an RK3588 board | C/C++ via libevl; real-time threads must use EVL calls only | Lowest latency possible on Linux hardware | Patched kernel per board; real-time code cannot use normal Linux calls | ●●○ |
+| PREEMPT_RT on NVIDIA Jetson | Free | Tens of µs | JetPack + CUDA | GPU vision and real-time control on one board; Seeed ships prebuilt RT kernel packages [68] | Kernel builds can be error-prone; users report boot issues on some carriers | ●●● if Jetson is the computer |
+| QNX SDP 8.0 [69] | Free for non-commercial use; paid license for products | Low µs (microkernel RTOS) | POSIX C++, Momentics IDE | True RTOS on x86 and Raspberry Pi; valuable for learning | Closed source; few drivers for depth cameras, lidars or GPUs | ●○○ for this robot |
+| IntervalZero RTX64 [70] (Windows) | Commercial, quote only | Low µs | Visual Studio C/C++; dedicates 1–63 cores to real time | Retains Windows for the user interface | Cost; Windows only; exceeds requirements here | ●○○ |
+| TenAsys INtime [71] (Windows) | Commercial, quote only | Low µs | Visual Studio | Hard real time next to Windows | Cost; Windows only | ●○○ |
 | VxWorks | Commercial, quote only | Low µs | Wind River Workbench | Aerospace-grade | Cost; very small hobbyist community | ✗ |
 | Bare metal or unikernel on a PC | Free | Lowest | Custom drivers | Total control | No drivers for USB 3 cameras, lidars or GPUs | ✗ |
 
@@ -386,11 +430,11 @@ The 1 kHz control path should stay inside one process, using threads and lock-fr
 | Tool | License and cost | Transport | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
 | One process, threads + lock-free ring buffers | $0 | Shared memory inside one process | Lowest latency; nothing to install | One crash stops everything | ●●● for control |
-| iceoryx2 [66] | Apache 2.0 or MIT, $0 | Zero-copy shared memory between processes | Latency stays flat as messages grow; C and C++ bindings on a Rust core | Same machine only | ●●● for sensor data |
-| LCM [67] | LGPL 2.1, $0 | UDP multicast | Used by MIT's open-source Mini Cheetah software; simple message definitions; logging and playback tools | Older project; copies every message | ●●○ |
-| Eclipse Zenoh [68] | EPL 2.0 or Apache 2.0, $0 | Shared memory, UDP, TCP | One API from microcontrollers (zenoh-pico) to the laptop | Newer; bigger dependency | ●●○ |
-| eCAL [69] | Apache 2.0, $0 | Shared memory + UDP | Built-in recorder and player | Large install | ●●○ |
-| ZeroMQ [70] | MPL 2.0, $0 | TCP, IPC sockets | Mature and simple for telemetry and remote commands | No zero-copy between processes; not for the 1 kHz path | ●●○ for telemetry |
+| iceoryx2 [72] | Apache 2.0 or MIT, $0 | Zero-copy shared memory between processes | Latency stays flat as messages grow; C and C++ bindings on a Rust core | Same machine only | ●●● for sensor data |
+| LCM [73] | LGPL 2.1, $0 | UDP multicast | Used by MIT's open-source Mini Cheetah software; simple message definitions; logging and playback tools | Older project; copies every message | ●●○ |
+| Eclipse Zenoh [74] | EPL 2.0 or Apache 2.0, $0 | Shared memory, UDP, TCP | One API from microcontrollers (zenoh-pico) to the laptop | Newer; bigger dependency | ●●○ |
+| eCAL [75] | Apache 2.0, $0 | Shared memory + UDP | Built-in recorder and player | Large install | ●●○ |
+| ZeroMQ [76] | MPL 2.0, $0 | TCP, IPC sockets | Mature and simple for telemetry and remote commands | No zero-copy between processes; not for the 1 kHz path | ●●○ for telemetry |
 | Plain UDP + custom packed structs | $0 | UDP | Full control; also the protocol used by Ethernet lidars and the leg boards (section 8.2) | Versioning, logging and playback must be written by hand | ●●○ |
 
 ### 7.5 C++ libraries for custom algorithms
@@ -401,18 +445,38 @@ Without a robotics framework, the control and perception algorithms are built fr
 
 | Library | Use | License and cost | Notes |
 | --- | --- | --- | --- |
-| Eigen [71] | Linear algebra, fixed-size matrices | MPL 2.0, $0 | Header-only; runs on the Teensy too |
-| Pinocchio [72] | Rigid-body kinematics and dynamics | BSD-2, $0 | Fast dynamics and derivatives for MPC and whole-body control |
-| OSQP [73] | Quadratic programs (MPC, whole-body control) | Apache 2.0, $0 | Sparse solver, embedded code generation |
-| qpOASES [74] | Small dense quadratic programs | LGPL 2.1, $0 | Used by MIT Cheetah-Software for its convex MPC |
-| acados [75] | Fast nonlinear MPC | BSD-2, $0 | Generates C code for real-time loops |
-| CasADi [76] | Symbolic modeling and code generation | LGPL 3.0, $0 | Write the model once, generate C |
-| GTSAM [77] | Factor-graph state estimation | BSD, $0 | Leg-inertial and visual-inertial odometry |
-| KISS-ICP [78] | Lidar odometry | MIT, $0 | C++ core usable without ROS; most lidar-inertial SLAM packages (FAST-LIO and others) are ROS-based |
-| OpenCV [79] | Image processing | Apache 2.0, $0 | Works directly with RealSense and Orbbec frames |
-| Open3D [80] | Point clouds and meshes | MIT, $0 | Filtering, registration, visualization |
-| MuJoCo [81] | Physics simulation | Apache 2.0, $0 | C API; test gaits before risking hardware |
-| Cheetah-Software [82] | Reference quadruped controller | MIT, $0 | MIT Mini Cheetah's C++ code: convex MPC, whole-body control, LCM, real-time Linux. Read it for structure. |
+| Eigen [77] | Linear algebra, fixed-size matrices | MPL 2.0, $0 | Header-only; runs on the Teensy too |
+| Pinocchio [78] | Rigid-body kinematics and dynamics | BSD-2, $0 | Fast dynamics and derivatives for MPC and whole-body control |
+| OSQP [79] | Quadratic programs (MPC, whole-body control) | Apache 2.0, $0 | Sparse solver, embedded code generation |
+| qpOASES [80] | Small dense quadratic programs | LGPL 2.1, $0 | Used by MIT Cheetah-Software for its convex MPC |
+| acados [81] | Fast nonlinear MPC | BSD-2, $0 | Generates C code for real-time loops |
+| CasADi [82] | Symbolic modeling and code generation | LGPL 3.0, $0 | Write the model once, generate C |
+| GTSAM [83] | Factor-graph state estimation | BSD, $0 | Leg-inertial and visual-inertial odometry |
+| KISS-ICP [84] | Lidar odometry | MIT, $0 | C++ core usable without ROS; most lidar-inertial SLAM packages (FAST-LIO and others) are ROS-based |
+| OpenCV [85] | Image processing | Apache 2.0, $0 | Works directly with RealSense and Orbbec frames |
+| Open3D [86] | Point clouds and meshes | MIT, $0 | Filtering, registration, visualization |
+| MuJoCo [87] | Physics simulation | Apache 2.0, $0 | C API; test gaits before risking hardware |
+| Cheetah-Software [88] | Reference quadruped controller | MIT, $0 | MIT Mini Cheetah's C++ code: convex MPC, whole-body control, LCM, real-time Linux. Read it for structure. |
+
+### 7.6 Performance add-ons and portability
+
+Plain C++ compiled with optimization is fast enough for most of the computer's work, and an add-on is worthwhile only where profiling, for example with `perf` on Linux, shows a bottleneck. The add-ons in this subsection accelerate different kinds of work: compiler settings speed up all code; numerical libraries speed up linear algebra, rigid-body dynamics and quadratic programming; GPU programming speeds up perception; and a real-time kernel and a shared-memory transport reduce latency rather than computation time. Because the computer code must build in VS Code on both Linux and Windows (section 10), each add-on is also judged on whether it installs and builds with GCC on Linux and with MSVC on Windows. Header-only libraries, and libraries distributed through a cross-platform package manager such as conda-forge, a community-maintained package collection, are the simplest to adopt on both systems, while libraries built around Linux-specific tools need a separate installation path on Windows. Table XII compares these add-ons by cost, the work each speeds up, support on each system and installation effort.
+
+All recommended add-ons are free. The computer code should first rely on an optimized build type, here RelWithDebInfo, a CMake build type that enables optimization and keeps debugging symbols, and then add Eigen for linear algebra and OSQP for quadratic programs, all of which build with both compilers; PREEMPT_RT applies only to the robot's Linux computer. Pinocchio and qpOASES are the runners-up, to be added when whole-body control or a dense MPC formulation requires them. The acados and iceoryx2 libraries should wait for a measured need, because the native Windows build of acados is preliminary [89] and iceoryx2 adds a Rust toolchain to the build.
+
+**TABLE XII: Performance add-ons for the computer code, with Linux and Windows support**
+
+| Add-on | Cost | Speeds up | Linux (GCC) | Windows (MSVC) | Installation | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Optimized build type and link-time optimization (LTO) | $0 | All code | Yes | Yes | `CMAKE_BUILD_TYPE` set to `RelWithDebInfo` or `Release` in the preset; LTO through the `INTERPROCEDURAL_OPTIMIZATION` target property | No new dependency; one preset setting applies to every target; LTO lets the compiler optimize across source files | Optimized code is harder to step through in a debugger; LTO lengthens link times | ●●● |
+| Eigen [77] | $0 (MPL 2.0) | Linear algebra; fixed-size matrices for joint and body states | Yes | Yes | Header-only; system package, conda-forge or CMake `FetchContent` | Nothing to compile or link; fixed-size matrices avoid heap allocation in the control loop; also runs on the Teensy | Template-heavy code compiles slowly and produces long error messages | ●●● |
+| OSQP [79] | $0 (Apache 2.0) | Quadratic programs for MPC and whole-body control | Yes | Yes; the Windows build is documented with MinGW, and CMake can generate Visual Studio projects [90] | Build from source with CMake | Sparse solver with warm starts; generates embedded C code; plain C interface | Problem matrices must be assembled in sparse form; the MSVC build is less documented than the MinGW build | ●●● |
+| qpOASES [80] | $0 (LGPL 2.1) | Small dense quadratic programs | Yes | Yes; a makefile for Visual Studio is provided [91] | Build from source | Used by MIT Cheetah-Software for its convex MPC; its active-set method suits a sequence of similar problems | LGPL terms apply if linked into a distributed product; the Windows build is documented through a separate Visual Studio makefile | ●●○ |
+| Pinocchio [78] | $0 (BSD-2) | Rigid-body kinematics, dynamics and their derivatives | Yes (linux-64 and linux-aarch64 packages) | Yes (win-64 package) | conda-forge package, version 4.1.0 on all three platforms [92] | Fast dynamics and analytic derivatives for whole-body control and MPC | Several dependencies; conda adds a second package system beside the native compiler | ●●○ |
+| acados [81] | $0 (BSD-2) | Nonlinear MPC through generated C code | Yes | Preliminary: the native MSVC build is "not thoroughly tested", and the Windows Subsystem for Linux (WSL) or MinGW is recommended instead [89] | Build from source; models written in Python or MATLAB with CasADi | Fast real-time nonlinear MPC; the generated solver runs inside the control thread | Windows path preliminary; model generation needs Python or MATLAB | ●○○ until nonlinear MPC is needed |
+| CUDA | $0 | Neural networks and image processing on an NVIDIA GPU | Yes, on the Jetson through JetPack | Only on a computer with an NVIDIA GPU | JetPack on the Jetson; CUDA Toolkit on Windows | Large speedups for perception on the Jetson's GPU | NVIDIA hardware only; adds the `nvcc` compiler to the build; not suitable for the control loop | ●●○ for perception |
+| iceoryx2 [72] | $0 (Apache 2.0 or MIT) | Zero-copy transfer of images and point clouds between processes | Yes (tier 2) | Yes (tier 2) [93] | Rust toolchain to build the C and C++ bindings | Latency stays flat as messages grow | Adds a Rust toolchain; tier 2 is below the project's top support level on both systems; unnecessary while control and perception share one process | ●○○ until perception runs in separate processes |
+| PREEMPT_RT [63] | $0 | Worst-case latency of the control thread, not computation | Yes | No; Linux kernel only | Ubuntu real-time kernel package (section 7.2) | Bounds the wake-up latency of the 1 kHz loop | Linux only; Windows builds run the same code without latency guarantees, which suits development but not operation | ●●● on the robot's computer |
 
 ---
 
@@ -420,24 +484,24 @@ Without a robotics framework, the control and perception algorithms are built fr
 
 The leg controllers and the central computer form a distributed control system: each leg samples its sensors locally, the computer combines all legs into one estimate of the body state, and commands return to the legs every cycle. Two properties of the communication network determine whether this works. The first is latency, the time from a measurement to the command computed from it, which acts as a delay inside the feedback loop. The second is synchronization, which ensures that all legs sample at the same instant and share one time base. For control, a short and consistent delay matters more than raw bandwidth: at 1 kHz, a jitter budget of 5% of the period is 50 µs, so each link is judged on whether it can carry every leg's packet both ways, every millisecond, with time to spare for the control mathematics.
 
-The recommended link is 100 Mbit/s Ethernet with UDP. Each of the five Teensy boards (four legs and the hub) connects by its own cable to an 8-port gigabit switch, to which the computer and the lidar also connect. A separate 1 kHz sync wire from the hub defines when every leg samples. The actuator buses (CAN, RS-485 or UART) remain local to each leg. Should Ethernet prove problematic, the fallback is full-duplex RS-485 from each leg to the hub, with the hub forwarding to the computer. Table XII lists the parts and their cost.
+The recommended link is 100 Mbit/s Ethernet with UDP. Each of the five Teensy boards (four legs and the hub) connects by its own cable to an 8-port gigabit switch, to which the computer and the lidar also connect. A separate 1 kHz sync wire from the hub defines when every leg samples. The actuator buses (CAN, RS-485 or UART) remain local to each leg. Should Ethernet prove problematic, the fallback is full-duplex RS-485 from each leg to the hub, with the hub forwarding to the computer. Table XIII lists the parts and their cost.
 
-**TABLE XII: Parts and cost of the recommended network**
+**TABLE XIII: Parts and cost of the recommended network**
 
 | Item | Part | Cost |
 | --- | --- | --- |
-| Ethernet jack kit ×5 | PJRC Ethernet Kit for Teensy 4.1 [83] (also $9.95 at SparkFun [84]); soldering required | $3.90 each, $19.50 |
-| Switch | TP-Link TL-SG108S [85], 8-port gigabit, unmanaged | $24.99 list (seen at $17.49) |
+| Ethernet jack kit ×5 | PJRC Ethernet Kit for Teensy 4.1 [94] (also $9.95 at SparkFun [95]); soldering required | $3.90 each, $19.50 |
+| Switch | TP-Link TL-SG108S [96], 8-port gigabit, unmanaged | $24.99 list (seen at $17.49) |
 | Cables | 7 short Cat5e or Cat6 patch cables; 7 of the 8 ports are used (4 legs, hub, computer, lidar), leaving one for a laptop | Not priced; a few dollars each |
 | Sync wire | One extra conductor plus ground from the hub to each leg | ~$0 |
-| Software | QNEthernet [86] on the Teensy, plain UDP sockets on Linux | $0 |
+| Software | Zephyr BSD sockets [36] on the Teensy (QNEthernet [97] for bare-metal firmware); plain UDP sockets on the computer | $0 |
 | **Total** | | **$44.49** plus cables |
 
 ### 8.1 What each board computes
 
-Partitioning computation across processors is a trade-off between locality and global information. Computation placed on a leg MCU runs close to the sensors with microsecond timing but sees only that leg; computation on the central computer sees the whole robot but receives its data over the network, after a delay. Work that needs only one leg's sensors and must happen every cycle therefore stays on that leg's MCU. Work that needs the whole body goes to the computer's real-time thread, and work that can arrive late goes to ordinary threads. This keeps packets small, and it keeps each leg safe when a packet is late. Table XIII assigns each function to a processor and states the reason.
+Partitioning computation across processors is a trade-off between locality and global information. Computation placed on a leg MCU runs close to the sensors with microsecond timing but sees only that leg; computation on the central computer sees the whole robot but receives its data over the network, after a delay. Work that needs only one leg's sensors and must happen every cycle therefore stays on that leg's MCU. Work that needs the whole body goes to the computer's real-time thread, and work that can arrive late goes to ordinary threads. This keeps packets small, and it keeps each leg safe when a packet is late. Table XIV assigns each function to a processor and states the reason.
 
-**TABLE XIII: Division of computation between the boards**
+**TABLE XIV: Division of computation between the boards**
 
 | Job | Rate | Runs on | Why there |
 | --- | --- | --- | --- |
@@ -501,29 +565,29 @@ static_assert(sizeof(JointState) == 9 && sizeof(JointCmd) == 10);
 static_assert(sizeof(LegState) == 55 && sizeof(LegCmd) == 40);
 ```
 
-The hub sends a similar packet with the body IMU, battery and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mbit/s each way per leg, roughly 1% of a 100 Mbit link. This header resides in a single shared folder used by both the Teensy and computer builds (section 10.5).
+The hub sends a similar packet with the body IMU, battery and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mbit/s each way per leg, roughly 1% of a 100 Mbit link. This header resides in a single shared folder used by both the Teensy and computer builds (section 10.3).
 
 ### 8.3 Link options
 
-The candidate links fall into three families. Point-to-point serial links such as RS-485 give each leg a dedicated pair of wires. Shared buses such as CAN connect all nodes to one pair of wires and arbitrate access by message priority. Packet networks such as Ethernet and EtherCAT carry larger frames at higher bit rates through a switch or a chain of nodes; USB, SPI and wireless links are included for completeness. The key figure of merit is whether all nine packets of a control cycle (five states up, four commands down) fit within 1 ms with margin, together with hardware cost and robustness to motor noise. In Table XIV, transfer times are for one 55-byte leg state at the rates shown.
+The candidate links fall into three families. Point-to-point serial links such as RS-485 give each leg a dedicated pair of wires. Shared buses such as CAN connect all nodes to one pair of wires and arbitrate access by message priority. Packet networks such as Ethernet and EtherCAT carry larger frames at higher bit rates through a switch or a chain of nodes; USB, SPI and wireless links are included for completeness. The key figure of merit is whether all nine packets of a control cycle (five states up, four commands down) fit within 1 ms with margin, together with hardware cost and robustness to motor noise. In Table XV, transfer times are for one 55-byte leg state at the rates shown.
 
-**TABLE XIV: Link options between the leg boards and the computer**
+**TABLE XV: Link options between the leg boards and the computer**
 
 | Link | Hardware cost (5 boards + computer side) | Bandwidth | Time for one 55-byte state | Fits 1 kHz with these packets? | Rating |
 | --- | --- | --- | --- | --- | --- |
 | 100 Mbit Ethernet + UDP through a switch | $44.49 plus cables | 100 Mbit/s per leg, full duplex | 9.7 µs on the wire | Yes; about 1% of each link | ●●● |
-| Full-duplex RS-485, one link per leg to the hub | ~$25–50 in transceiver chips and small boards, plus a hub-to-computer link | 5 Mbit/s per leg (Teensy UART limit [87]) | 110 µs at 5 Mbaud | Yes; 0.19 ms of each 1 ms on the wire | ●●○ fallback |
+| Full-duplex RS-485, one link per leg to the hub | ~$25–50 in transceiver chips and small boards, plus a hub-to-computer link | 5 Mbit/s per leg (Teensy UART limit [98]) | 110 µs at 5 Mbaud | Yes; 0.19 ms of each 1 ms on the wire | ●●○ fallback |
 | Half-duplex RS-485, one shared bus | 5 transceivers: $1–3 as chips, $12.50 as SparkFun breakouts | 5 Mbit/s shared | 110 µs | Barely; polling four legs takes ~0.84 ms | ●○○ |
 | CAN-FD, one shared bus | 5 × $3.95 Adafruit CAN Pal, plus a computer adapter at $35–347 | 1 Mbit/s arbitration, 5 Mbit/s data, shared | 140–170 µs (64-byte frame) | No; 1.15–1.39 ms per cycle. Fits 500 Hz at 58–69% load | ●○○ at 1 kHz, ●●○ at 500 Hz |
 | Classic CAN, one shared bus | Same as CAN-FD | 1 Mbit/s shared | 0.78–0.95 ms (7 frames) | No; 5.9–7.2 ms per cycle, so about 140–170 Hz | ✗ |
 | USB from each Teensy to the computer | Powered 7-port USB 3 hub, $45 list (seen at $29.99), plus cables | 480 Mbit/s per device | Waits for the next 125 µs USB microframe, plus driver time | Yes, but harder to bound | ●●○ to start on the bench |
-| EtherCAT | EasyCAT (LAN9252) boards at ≈$66 ex VAT (€59.50), ≈$332–402 for 5; SOEM master free under GPLv3 | 100 Mbit/s, one frame passes through every node | ~40 µs for one frame carrying every board's data | Yes, easily; 100 servo axes can run at up to 10 kHz [88] | ●○○ for a research prototype, ●●● for a product |
+| EtherCAT | EasyCAT (LAN9252) boards at ≈$66 ex VAT (€59.50), ≈$332–402 for 5; SOEM master free under GPLv3 | 100 Mbit/s, one frame passes through every node | ~40 µs for one frame carrying every board's data | Yes, easily; 100 servo axes can run at up to 10 kHz [99] | ●○○ for a research prototype, ●●● for a product |
 | SPI | ~$0 in wires; line drivers for longer runs | 10–30 Mbit/s | 15–44 µs | Yes, on short wires | ●○○ |
 | Wi-Fi or Bluetooth | ~$12–32 per ESP32 board | Varies | Milliseconds, with spikes | No | ✗ |
 
 ### 8.4 Advantages and disadvantages of each link
 
-This section expands Table XIV with the cost, advantages and disadvantages of each link, in the same order.
+This section expands Table XV with the cost, advantages and disadvantages of each link, in the same order.
 
 #### 100 Mbit Ethernet with UDP through a switch (recommended) — ●●●
 
@@ -537,12 +601,13 @@ Advantages:
 - Huge headroom: the 1 kHz traffic uses about 1% of each link, leaving room for 2 kHz loops, bigger packets, logging and debug streams.
 - The Teensy 4.1 already includes the Ethernet PHY; only a $3.90 jack kit is added.
 - The jacks contain isolation transformers and the pairs are differential, so the link tolerates motor noise and ground offsets.
-- Plain UDP sockets on the computer: no special drivers, the same code on Jetson, Raspberry Pi or an x86 laptop.
+- Plain UDP sockets on the computer: no special drivers, the same code on Jetson, Raspberry Pi or an x86 laptop, and nearly the same on Windows, whose Winsock interface follows the BSD socket model.
 - Wireshark and `tcpdump` show every packet with timestamps, which makes debugging much easier than on a serial bus.
 - The lidar and a development laptop share the same switch; the spare port allows traffic to be monitored or recorded.
 - Readily extensible: a tail, an arm or an additional sensor board requires only one more port.
-- Two upgrade paths without new hardware: QNEthernet can send raw Ethernet frames, skipping IP and UDP, and the Teensy's Ethernet MAC has IEEE 1588 timestamp hardware for PTP.
+- Two upgrade paths without new hardware: Zephyr's packet sockets (and QNEthernet on bare metal) can send raw Ethernet frames, skipping IP and UDP, and the Teensy's Ethernet MAC has IEEE 1588 timestamp hardware for PTP.
 - Commodity parts: a replacement switch or cable is available almost anywhere.
+- Zephyr's network stack is licensed Apache 2.0, so the firmware avoids the AGPL-3.0 obligations of QNEthernet, the usual bare-metal Teensy stack; this matters if the robot becomes a closed-source product.
 
 Disadvantages:
 
@@ -553,12 +618,12 @@ Disadvantages:
 - UDP does not guarantee delivery, so sequence numbers, timeouts and a lost-packet policy are required (reuse the last command once, then damp).
 - Nothing in Ethernet itself aligns the legs' sampling; that is what the sync wire (or PTP) is for.
 - The Teensy port is 100 Mbit only, and running Ethernet adds some power draw and a jack to mount on every leg.
-- QNEthernet, the usual Teensy stack, is licensed AGPL-3.0. This is acceptable for a research prototype; a closed-source product would require another stack, such as NuttX networking (Apache 2.0).
+- The send and receive times of Zephyr's network stack on the Teensy have not been measured and may differ from those of QNEthernet.
 - Cat5e cable is thicker and stiffer than a 2- or 4-wire bus harness, which matters where cables cross moving joints.
 
 #### Full-duplex RS-485, one link per leg to the hub (fallback) — ●●○
 
-**Cost:** 8 full-duplex transceiver chips such as the 10 Mbps MAX3491 [89] ($2.96 each at 1,000-unit list price, more for a few) on custom boards, about $25–50 in all. Pairs of $12.50 half-duplex SparkFun breakouts also work but cost about $200 for 16. The hub still needs its own link to the computer, such as one more $3.90 Ethernet kit.
+**Cost:** 8 full-duplex transceiver chips such as the 10 Mbps MAX3491 [100] ($2.96 each at 1,000-unit list price, more for a few) on custom boards, about $25–50 in all. Pairs of $12.50 half-duplex SparkFun breakouts also work but cost about $200 for 16. The hub still needs its own link to the computer, such as one more $3.90 Ethernet kit.
 
 Advantages:
 
@@ -601,7 +666,7 @@ Disadvantages:
 
 #### CAN-FD, one shared bus — ●○○ at 1 kHz, ●●○ at 500 Hz
 
-**Cost:** 5 × $3.95 Adafruit CAN Pal transceivers ($19.75, 5 Mbit/s data phase), plus a computer adapter: $54.95 Waveshare isolated 2-channel CAN-FD HAT [90] for a Pi, $35 CANable 2.0 [91] (CAN-FD support still in beta), or $347 PEAK PCAN-USB FD [92].
+**Cost:** 5 × $3.95 Adafruit CAN Pal transceivers ($19.75, 5 Mbit/s data phase), plus a computer adapter: $54.95 Waveshare isolated 2-channel CAN-FD HAT [101] for a Pi, $35 CANable 2.0 [102] (CAN-FD support still in beta), or $347 PEAK PCAN-USB FD [103].
 
 Advantages:
 
@@ -640,7 +705,7 @@ Disadvantages:
 
 #### USB from each Teensy to the computer — ●●○ to start on the bench
 
-**Cost:** a powered 7-port USB 3 hub ($45 list, seen at $29.99 [93]) plus cables; no extra parts on the Teensy.
+**Cost:** a powered 7-port USB 3 hub ($45 list, seen at $29.99 [104]) plus cables; no extra parts on the Teensy.
 
 Advantages:
 
@@ -661,7 +726,7 @@ Disadvantages:
 
 #### EtherCAT — ●○○ for a research prototype, ●●● for a product
 
-**Cost:** one LAN9252-based slave board per node, such as EasyCAT [94] at ≈$66 ex VAT (€59.50; ≈$80 or €72 incl. VAT), about $332–402 for five. The SOEM [95] master is free under GPLv3 for evaluation; its commercial license starts at ≈$547 (€490) per year plus a ≈$3,351 (€3,000) sign-up fee. The computer's Ethernet port becomes dedicated to EtherCAT, so the lidar needs a second port.
+**Cost:** one LAN9252-based slave board per node, such as EasyCAT [105] at ≈$66 ex VAT (€59.50; ≈$80 or €72 incl. VAT), about $332–402 for five. The SOEM [106] master is free under GPLv3 for evaluation; its commercial license starts at ≈$547 (€490) per year plus a ≈$3,351 (€3,000) sign-up fee. The computer's Ethernet port becomes dedicated to EtherCAT, so the lidar needs a second port.
 
 Advantages:
 
@@ -715,9 +780,9 @@ Disadvantages:
 
 ### 8.5 Latency budget
 
-A latency budget allocates the time available in one control period among the steps of a round trip, so that the total can be checked against the period before hardware is built. Here the round trip runs from the sync edge, when the legs sample their sensors, to the moment each leg applies the new command computed from those samples. If the round trip is shorter than one period, the controller always acts on data that is at most one cycle old. Table XV compares the recommended link with the RS-485 fallback. Wire times are calculated from frame sizes and bit rates; software times are estimates for a tuned PREEMPT_RT system. The actuator bus inside each leg is the same for both and is not included.
+A latency budget allocates the time available in one control period among the steps of a round trip, so that the total can be checked against the period before hardware is built. Here the round trip runs from the sync edge, when the legs sample their sensors, to the moment each leg applies the new command computed from those samples. If the round trip is shorter than one period, the controller always acts on data that is at most one cycle old. Table XVI compares the recommended link with the RS-485 fallback. Wire times are calculated from frame sizes and bit rates; software times are estimates for a tuned PREEMPT_RT system. Teensy-side software times are estimates for a bare-metal network stack and should be re-measured under Zephyr. The actuator bus inside each leg is the same for both and is not included.
 
-**TABLE XV: Round-trip latency budget for one control cycle**
+**TABLE XVI: Round-trip latency budget for one control cycle**
 
 | Step | Ethernet, leg straight to computer (recommended) | RS-485 through the hub |
 | --- | --- | --- |
@@ -747,15 +812,15 @@ Both fit a 1 kHz loop with one cycle of delay. Ethernet saves about 0.23 ms per 
 - Energy-Efficient Ethernet should be disabled where the hardware allows it (`ethtool --set-eee eth0 eee off`), since link wake-up adds delay.
 - The lidar should send unicast to the computer's address, since broadcast traffic would flood every Teensy port.
 - If lidar bursts add measurable jitter, the lidar should move to a USB 3 gigabit adapter (~$11–15), or a managed switch with traffic priority should be used.
-- On the Teensy, a static IP should be used and the network stack should never be called from inside an interrupt; the sync interrupt sets a flag and the main loop sends the packet.
+- On the Teensy, a static IP should be used and the network stack should never be called from inside an interrupt; the sync interrupt should wake a high-priority Zephyr thread, for example through a semaphore, and that thread sends the packet.
 
 ### 8.6 Time synchronization
 
-Each processor keeps time with its own quartz crystal oscillator, and no two crystals run at exactly the same frequency; a typical tolerance is about ±20 parts per million (ppm). Two boards that never re-synchronize can therefore drift apart by up to 40 µs every second, which would misalign the legs' measurements within seconds. A time-synchronization method corrects this drift, either by distributing a common timing signal or by exchanging timestamped messages and estimating each clock's offset. Methods differ in accuracy, hardware cost, and whether they provide absolute world time (UTC) or only agreement between boards. The robot requires its boards to agree with each other, not with absolute world time; a pulse every millisecond limits drift to about 40 ns between pulses. Table XVI compares the methods.
+Each processor keeps time with its own quartz crystal oscillator, and no two crystals run at exactly the same frequency; a typical tolerance is about ±20 parts per million (ppm). Two boards that never re-synchronize can therefore drift apart by up to 40 µs every second, which would misalign the legs' measurements within seconds. A time-synchronization method corrects this drift, either by distributing a common timing signal or by exchanging timestamped messages and estimating each clock's offset. Methods differ in accuracy, hardware cost, and whether they provide absolute world time (UTC) or only agreement between boards. The robot requires its boards to agree with each other, not with absolute world time; a pulse every millisecond limits drift to about 40 ns between pulses. Table XVII compares the methods.
 
 The recommended method is the hub's 1 kHz sync wire, with the pulse number (`tick`) carried in every packet. PTP can be added later to eliminate the wire or to place the lidar on the same clock.
 
-**TABLE XVI: Time-synchronization methods**
+**TABLE XVII: Time-synchronization methods**
 
 | Method | Cost | Agreement between boards | Gives world time? | Rating |
 | --- | --- | --- | --- | --- |
@@ -763,9 +828,9 @@ The recommended method is the hub's 1 kHz sync wire, with the pulse number (`tic
 | PTP (IEEE 1588) over the leg Ethernet | $0 in parts; requires implementation effort | Sub-µs with hardware timestamps; worse through a switch that does not support PTP | Optional | ●●○ |
 | Software timestamps over UDP (NTP-style ping-pong) | $0 | Tens of µs (estimate), limited by software jitter | No | ●●○ for logs |
 | NTP or chrony to a development laptop | $0 | Around a millisecond over Wi-Fi | Yes | ●●○ for logs |
-| GPS pulse-per-second | $76.50 [96] (SparkFun NEO-M9N, 30 ns pulse accuracy) | ~30 ns to UTC, outdoors only | Yes | ●○○ |
-| GPS-disciplined oscillator | ≈$173–446 net (€155–399) [97] (Leo Bodnar; 1 PPS output from ≈$251) | Lab-grade reference | Yes | ✗ |
-| Chip-scale atomic clock | Microchip SA65 [98], quote only; the first such clock launched at about $1,500 in 2011 [99] | Drifts less than 0.9 ppb per month; under 295 mW [100] | Holds time for days without GPS | ✗ |
+| GPS pulse-per-second | $76.50 [107] (SparkFun NEO-M9N, 30 ns pulse accuracy) | ~30 ns to UTC, outdoors only | Yes | ●○○ |
+| GPS-disciplined oscillator | ≈$173–446 net (€155–399) [108] (Leo Bodnar; 1 PPS output from ≈$251) | Lab-grade reference | Yes | ✗ |
+| Chip-scale atomic clock | Microchip SA65 [109], quote only; the first such clock launched at about $1,500 in 2011 [110] | Drifts less than 0.9 ppb per month; under 295 mW [111] | Holds time for days without GPS | ✗ |
 
 **Sync-wire operation:**
 
@@ -801,12 +866,12 @@ Advantages:
 
 - No extra wires; runs over the existing Ethernet.
 - A true shared clock with absolute time, not merely a tick.
-- Hardware timestamps on the Teensy's Ethernet MAC and on STM32H7 chips; MCU stacks such as flexPTP [101] report better than 100 ns.
+- Hardware timestamps on the Teensy's Ethernet MAC and on STM32H7 chips; MCU stacks such as flexPTP [112] report better than 100 ns.
 - Standard on Linux (`ptp4l`), and the Livox Mid-360 accepts PTP, so the lidar can share the clock.
 
 Disadvantages:
 
-- No maintained, ready-made PTP library for the Teensy; QNEthernet's IEEE 1588 API has not been released [102], so it would have to be written against the hardware.
+- No maintained, ready-made PTP library for the Teensy; QNEthernet's IEEE 1588 API has not been released [113], and Zephyr's PTP support has not been evaluated with the Teensy's Ethernet driver, so PTP may have to be written against the hardware.
 - Low-cost switches are not PTP-aware, and their queueing delays reduce accuracy.
 - The computer's network port needs hardware timestamping for good results (check with `ethtool -T`).
 - Synchronizes clocks but not sampling; each sample must still be scheduled from the synchronized clock.
@@ -830,7 +895,7 @@ Advantages:
 
 - World time (UTC) to about 30 ns outdoors, for $76.50.
 - Lines up logs between several robots or with external recordings.
-- The Livox Mid-360 accepts GPS time [103].
+- The Livox Mid-360 accepts GPS time [114].
 
 Disadvantages:
 
@@ -852,9 +917,9 @@ Disadvantages:
 
 ### 8.7 Timing hardware in the microcontrollers
 
-A microcontroller measures time with hardware counters clocked from its oscillator, and the counter clock sets the timing resolution: a 150 MHz timer advances every 6.7 ns. Precise timing therefore comes from these hardware timers, not from software speed. A timer can record the count at which an input edge arrives (input capture) or switch an output pin when the count reaches a set value (output compare), with no CPU involvement, so interrupt latency does not affect the result. Some MCUs also timestamp Ethernet frames in hardware, which enables network clock synchronization with IEEE 1588 (PTP). Table XVII compares these features across the candidate boards.
+A microcontroller measures time with hardware counters clocked from its oscillator, and the counter clock sets the timing resolution: a 150 MHz timer advances every 6.7 ns. Precise timing therefore comes from these hardware timers, not from software speed. A timer can record the count at which an input edge arrives (input capture) or switch an output pin when the count reaches a set value (output compare), with no CPU involvement, so interrupt latency does not affect the result. Some MCUs also timestamp Ethernet frames in hardware, which enables network clock synchronization with IEEE 1588 (PTP). Table XVIII compares these features across the candidate boards.
 
-**TABLE XVII: Timing hardware in the candidate microcontrollers**
+**TABLE XVIII: Timing hardware in the candidate microcontrollers**
 
 | Board | Core clock (cycle counter step) | Finest timer step | Capture / compare | Ethernet timestamps | Notes | Rating |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -871,14 +936,14 @@ The Cortex-M7 enters an interrupt in 12 cycles, about 20 ns at 600 MHz; on the T
 
 ### 8.8 Required timing resolution
 
-Timing requirements in the robot span about six orders of magnitude, from nanoseconds for signal edges to milliseconds for perception, and each level is delivered by a different mechanism. Hardware peripherals act within nanoseconds without software involvement; interrupt handlers on a microcontroller respond within microseconds; a real-time Linux thread meets deadlines within tens of microseconds; and ordinary software runs at millisecond scale. Matching each function to the least expensive mechanism that meets its requirement avoids paying for precision the robot cannot use. Table XVIII summarizes the levels, what provides them and where the robot uses each.
+Timing requirements in the robot span about six orders of magnitude, from nanoseconds for signal edges to milliseconds for perception, and each level is delivered by a different mechanism. Hardware peripherals act within nanoseconds without software involvement; interrupt handlers on a microcontroller respond within microseconds; a real-time Linux thread meets deadlines within tens of microseconds; and ordinary software runs at millisecond scale. Matching each function to the least expensive mechanism that meets its requirement avoids paying for precision the robot cannot use. Table XIX summarizes the levels, what provides them and where the robot uses each.
 
-**TABLE XVIII: Timing levels and their uses on the robot**
+**TABLE XIX: Timing levels and their uses on the robot**
 
 | Timing level | Typical jitter | What delivers it | Extra cost | Use on the robot |
 | --- | --- | --- | --- | --- |
 | Nanoseconds | 1–100 ns | Timer capture and compare, DMA, PWM hardware, the sync wire, FPGA logic | $0 in every MCU here; FPGA boards $129–349 | Sample alignment, PWM, encoder edges |
-| Below a few µs | ~0.02–5 µs | Bare-metal interrupts on the Teensy | $0 | Leg control loop at 1–2 kHz |
+| Below a few µs | ~0.02–5 µs | Interrupts on the Teensy, under Zephyr or bare metal | $0 | Leg control loop at 1–2 kHz |
 | Tens of µs | 10–100 µs | PREEMPT_RT Linux thread; Xenomai 4 measured 7.7 µs worst case | $0 | Balance loop on the computer |
 | Milliseconds | 1 ms and worse | Stock Linux, USB, Wi-Fi, neural-network inference | $0 | Perception, planning, telemetry |
 
@@ -930,49 +995,49 @@ private:
 
 ### 9.1 Depth cameras
 
-A depth camera measures the distance to every pixel in its view and outputs a depth image, which the robot uses to find footholds and obstacles. Three principles are common. Stereo cameras match features between two offset images and compute distance by triangulation; active stereo adds an infrared pattern projector so that featureless surfaces still produce matches. Time-of-flight (ToF) cameras measure the travel time of modulated infrared light, giving dense depth at short range but often performing poorly in direct sunlight. Neural stereo, used by the ZED cameras, estimates depth with a neural network and requires a GPU. Table XIX compares the candidates by cost, method, range, resolution, built-in IMU and software support.
+A depth camera measures the distance to every pixel in its view and outputs a depth image, which the robot uses to find footholds and obstacles. Three principles are common. Stereo cameras match features between two offset images and compute distance by triangulation; active stereo adds an infrared pattern projector so that featureless surfaces still produce matches. Time-of-flight (ToF) cameras measure the travel time of modulated infrared light, giving dense depth at short range but often performing poorly in direct sunlight. Neural stereo, used by the ZED cameras, estimates depth with a neural network and requires a GPU. Table XX compares the candidates by cost, method, range, resolution, built-in IMU and software support.
 
 The RealSense D435i is the recommended camera: a low-risk choice with the largest user community and an open-source C++ SDK. The Orbbec Gemini 335 offers better value: lower cost, longer range, and suitability for indoor and outdoor use. Both include an IMU and global-shutter depth sensors, which matter on a robot that vibrates as it walks.
 
-**TABLE XIX: Depth cameras**
+**TABLE XX: Depth cameras**
 
 | Camera | Cost | Depth method | Range | Depth resolution | IMU | Interface and C++ SDK | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Orbbec Gemini 335 [104] | $264 list; $304 incl. US tariffs [105] | Active + passive stereo | 0.1–20 m | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | Lowest cost of the leading options; long range; works in sunlight; dust-rated; light (97 g) | Smaller user community than RealSense; price rises with US tariffs | ●●● |
-| RealSense D435i [106] | $351.11 (in stock); resellers up to $550 [107] | Active IR stereo | ~0.2–10 m, best under 3 m | 848×480 @ 90 fps, 1280×720 @ 30 fps | Yes | USB 3, librealsense (open source) | Largest body of examples and drivers; open-source SDK; 90 fps mode | Best accuracy only under 3 m; supplier changed when RealSense became independent of Intel in July 2025 [108] | ●●● |
-| Orbbec Gemini 335L [109] | $359 list | Active + passive stereo, 95 mm baseline | Longer than the 335 | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | IP65; global-shutter color; better at 2–6 m | Higher cost than the 335 | ●●○ |
-| Luxonis OAK-D Pro W | $449 [110] | Active stereo + IR night light | Medium | 1280×800 | Yes | USB 3, DepthAI (C++ and Python) | Runs neural networks on the camera, so a smaller computer can cope; very wide view; IR illumination | Higher cost; medium range | ●●○ |
-| Stereolabs ZED 2i [111] | $499 | Passive stereo + neural depth | Up to 20 m | Up to 2208×1242 | Yes, plus magnetometer and barometer | USB 3, ZED SDK needs an NVIDIA GPU | IP66; excellent outdoors; extra magnetometer and barometer | ZED SDK requires an NVIDIA GPU, so Jetson only | ●●○ with Jetson |
-| Stereolabs ZED Mini [111] | $399 | Passive stereo | 0.1–15 m [112] | 2208×1242 @ 15 fps | Yes | USB-C, NVIDIA GPU required | Lightest ZED (63 g) | Requires an NVIDIA GPU; 15 fps at full resolution | ●●○ with Jetson |
-| Stereolabs ZED X Mini | from $549 [113] + capture card | Global-shutter stereo | 0.08–12.5 m | 1920×1200 | Yes | GMSL2, Jetson only | Most vibration-proof; global-shutter stereo | GMSL2 needs a capture card and extra cabling; Jetson only | ●○○ |
-| Luxonis OAK-D Lite | $149.95 list [114] (discontinued at SparkFun) | Passive stereo + on-camera AI | Short to medium | 640×480 | Varies | USB-C, DepthAI | Lowest-cost stereo option; on-camera AI | Struggles on blank walls and floors; low resolution; discontinued at SparkFun | ●○○ |
-| Orbbec Femto Bolt [115] | $418 | Time of flight | 0.25–5.5 m | 1024×1024 @ 15 fps | Yes | USB-C, Orbbec SDK | Dense time-of-flight depth | Indoor only; heavy (335 g) | ✗ |
-| Arducam ToF [116] | $49.99 | Time of flight | 2 m or 4 m modes | 240×180 @ 30 fps | No | MIPI CSI (Raspberry Pi, Jetson) | Low-cost close-range foothold or obstacle sensor | No IMU; low resolution; short range | ●○○ as a second sensor |
+| Orbbec Gemini 335 [115] | $264 list; $304 incl. US tariffs [116] | Active + passive stereo | 0.1–20 m | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | Lowest cost of the leading options; long range; works in sunlight; dust-rated; light (97 g) | Smaller user community than RealSense; price rises with US tariffs | ●●● |
+| RealSense D435i [117] | $351.11 (in stock); resellers up to $550 [118] | Active IR stereo | ~0.2–10 m, best under 3 m | 848×480 @ 90 fps, 1280×720 @ 30 fps | Yes | USB 3, librealsense (open source) | Largest body of examples and drivers; open-source SDK; 90 fps mode | Best accuracy only under 3 m; supplier changed when RealSense became independent of Intel in July 2025 [119] | ●●● |
+| Orbbec Gemini 335L [120] | $359 list | Active + passive stereo, 95 mm baseline | Longer than the 335 | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | IP65; global-shutter color; better at 2–6 m | Higher cost than the 335 | ●●○ |
+| Luxonis OAK-D Pro W | $449 [121] | Active stereo + IR night light | Medium | 1280×800 | Yes | USB 3, DepthAI (C++ and Python) | Runs neural networks on the camera, so a smaller computer can cope; very wide view; IR illumination | Higher cost; medium range | ●●○ |
+| Stereolabs ZED 2i [122] | $499 | Passive stereo + neural depth | Up to 20 m | Up to 2208×1242 | Yes, plus magnetometer and barometer | USB 3, ZED SDK needs an NVIDIA GPU | IP66; excellent outdoors; extra magnetometer and barometer | ZED SDK requires an NVIDIA GPU, so Jetson only | ●●○ with Jetson |
+| Stereolabs ZED Mini [122] | $399 | Passive stereo | 0.1–15 m [123] | 2208×1242 @ 15 fps | Yes | USB-C, NVIDIA GPU required | Lightest ZED (63 g) | Requires an NVIDIA GPU; 15 fps at full resolution | ●●○ with Jetson |
+| Stereolabs ZED X Mini | from $549 [124] + capture card | Global-shutter stereo | 0.08–12.5 m | 1920×1200 | Yes | GMSL2, Jetson only | Most vibration-proof; global-shutter stereo | GMSL2 needs a capture card and extra cabling; Jetson only | ●○○ |
+| Luxonis OAK-D Lite | $149.95 list [125] (discontinued at SparkFun) | Passive stereo + on-camera AI | Short to medium | 640×480 | Varies | USB-C, DepthAI | Lowest-cost stereo option; on-camera AI | Struggles on blank walls and floors; low resolution; discontinued at SparkFun | ●○○ |
+| Orbbec Femto Bolt [126] | $418 | Time of flight | 0.25–5.5 m | 1024×1024 @ 15 fps | Yes | USB-C, Orbbec SDK | Dense time-of-flight depth | Indoor only; heavy (335 g) | ✗ |
+| Arducam ToF [127] | $49.99 | Time of flight | 2 m or 4 m modes | 240×180 @ 30 fps | No | MIPI CSI (Raspberry Pi, Jetson) | Low-cost close-range foothold or obstacle sensor | No IMU; low resolution; short range | ●○○ as a second sensor |
 
-Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [117]) and the D405 for 7–50 cm close range.
+Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [128]) and the D405 for 7–50 cm close range.
 
 ### 9.2 Lidars
 
-A lidar (light detection and ranging) measures distance by timing laser pulses and builds a point cloud of its surroundings. A 2D lidar scans a single plane, while a 3D lidar scans many planes or a non-repetitive pattern to cover a vertical field of view. Lidars differ in field of view, range at a given surface reflectivity, point rate, minimum range and whether an IMU is built in for motion compensation. Point rate sets the density of the map, and the vertical field of view determines whether the ground near the robot is visible. Table XX compares 2D and 3D lidars for a walking robot.
+A lidar (light detection and ranging) measures distance by timing laser pulses and builds a point cloud of its surroundings. A 2D lidar scans a single plane, while a 3D lidar scans many planes or a non-repetitive pattern to cover a vertical field of view. Lidars differ in field of view, range at a given surface reflectivity, point rate, minimum range and whether an IMU is built in for motion compensation. Point rate sets the density of the map, and the vertical field of view determines whether the ground near the robot is visible. Table XXI compares 2D and 3D lidars for a walking robot.
 
 A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A walking quadruped pitches and rolls with every step, so a 2D lidar's single scan plane repeatedly tilts into the floor or the sky and its maps smear. The Unitree L2 at $419 offers the best value; the Livox Mid-360 at $979 is the common choice on legged robots, with more range and points.
 
-**TABLE XX: Lidars**
+**TABLE XXI: Lidars**
 
 | Lidar | Cost | Type | Field of view | Range | Points / s | Built-in IMU | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Unitree 4D LiDAR L2 [118] | $419; $477.80 incl. US tariffs [119] | 3D, hemispherical | 360° × 96° | 30 m at 90% reflectivity, 15 m at 10% | 64,000 effective (128,000 sampled) | Yes | Lowest-cost 3D option; wide vertical field; 0.05 m blind zone; Ethernet (UDP) and TTL UART, so a Teensy can read it too | Shorter range on dark surfaces; 10 W; price rises with US tariffs | ●●● |
-| Livox Mid-360 [120] | $979 list | 3D, hybrid solid-state | 360° × 59° | 40 m at 10%, 70 m at 80% [121] | 200,000 | Yes | Common on legged robots; 200,000 points/s; 40 m range on dark surfaces; accepts PTP (IEEE 1588) and GPS time [122] | More than twice the cost of the L2; 0.1 m minimum range | ●●● |
-| Livox Mid-360L [123] | Not published by Livox; ≈$825 (€739) at one reseller | 3D, hybrid solid-state | 360° × 44° | 45 m at 10% | 100,000 | Not listed | Lower-cost Mid-360 variant | Half the points and less upward view; no official price | ●●○ |
-| Hesai JT16 [124] | $559 on sale, $863.99 regular [125] | 3D, 16-channel | 360° × 40° (0° to 40°, upward only) | 30 m at 10% reflectivity; 0.15 m minimum | 48,000 | Not listed | Very small (200 g, 4.3 W); shipped in high volume on robot lawn mowers | Field of view points upward only, so it must be tilted to see the ground; lower point rate | ●●○ |
-| RoboSense Airy [126] | $1,099 | 3D, 96 beams, hemispherical | 360° × 90° | 30 m at 10% | Not listed | Not listed | IP67; ±1 cm accuracy; lists quadruped robots as a target use | Highest list price of the compact 3D options | ●●○ |
-| RoboSense Airy Lite [127] | $779 (backorder) | 3D, compact | 360° × 45° | 30 m at 10% | Not listed | Not listed | IP67; compact (235 g) | Narrower vertical field; backordered | ●○○ |
-| Ouster OS0-32 / OS0-128 | Quote only; used units ~$2,200 [128] to ~$6,000 [129] | 3D, digital spinning | 360° × 90° | Short range | High | Yes | Research-grade; wide vertical field; built-in IMU | Quote-only pricing; heavy and power-hungry for a small robot | ✗ |
-| Slamtec RPLIDAR C1 [130] | $99 | 2D | 360° | 12 m | Not listed | No | Lowest-cost option; adequate for a flat-floor test cart | 2D scan plane tilts as the robot walks | ●○○ |
-| Slamtec RPLIDAR A1M8 [131] | ~$116 | 2D, triangulation | 360° | 12 m | 8,000 | No | Low cost | 2D; older triangulation design | ●○○ |
-| LDROBOT LD19 / STL-19P [132] | ≈$148 (A$209.95) | 2D, time of flight | 360° | 12 m | 4,500 | No | Plain 230,400-baud UART: a Teensy can read it directly | 2D; low point rate | ●○○ |
-| Slamtec RPLIDAR S2 [131] | ~$584 | 2D, time of flight | 360° | 30 m | 32,000 | No | Long-range 2D | Still has the 2D tilt problem | ●○○ |
-| Slamtec RPLIDAR S3 [131] | ~$770 | 2D, time of flight | 360° | 40 m | 32,000 | No | IP65 outdoor 2D; longest 2D range | Still has the 2D tilt problem; highest 2D cost | ●○○ |
+| Unitree 4D LiDAR L2 [129] | $419; $477.80 incl. US tariffs [130] | 3D, hemispherical | 360° × 96° | 30 m at 90% reflectivity, 15 m at 10% | 64,000 effective (128,000 sampled) | Yes | Lowest-cost 3D option; wide vertical field; 0.05 m blind zone; Ethernet (UDP) and TTL UART, so a Teensy can read it too | Shorter range on dark surfaces; 10 W; price rises with US tariffs | ●●● |
+| Livox Mid-360 [131] | $979 list | 3D, hybrid solid-state | 360° × 59° | 40 m at 10%, 70 m at 80% [132] | 200,000 | Yes | Common on legged robots; 200,000 points/s; 40 m range on dark surfaces; accepts PTP (IEEE 1588) and GPS time [133] | More than twice the cost of the L2; 0.1 m minimum range | ●●● |
+| Livox Mid-360L [134] | Not published by Livox; ≈$825 (€739) at one reseller | 3D, hybrid solid-state | 360° × 44° | 45 m at 10% | 100,000 | Not listed | Lower-cost Mid-360 variant | Half the points and less upward view; no official price | ●●○ |
+| Hesai JT16 [135] | $559 on sale, $863.99 regular [136] | 3D, 16-channel | 360° × 40° (0° to 40°, upward only) | 30 m at 10% reflectivity; 0.15 m minimum | 48,000 | Not listed | Very small (200 g, 4.3 W); shipped in high volume on robot lawn mowers | Field of view points upward only, so it must be tilted to see the ground; lower point rate | ●●○ |
+| RoboSense Airy [137] | $1,099 | 3D, 96 beams, hemispherical | 360° × 90° | 30 m at 10% | Not listed | Not listed | IP67; ±1 cm accuracy; lists quadruped robots as a target use | Highest list price of the compact 3D options | ●●○ |
+| RoboSense Airy Lite [138] | $779 (backorder) | 3D, compact | 360° × 45° | 30 m at 10% | Not listed | Not listed | IP67; compact (235 g) | Narrower vertical field; backordered | ●○○ |
+| Ouster OS0-32 / OS0-128 | Quote only; used units ~$2,200 [139] to ~$6,000 [140] | 3D, digital spinning | 360° × 90° | Short range | High | Yes | Research-grade; wide vertical field; built-in IMU | Quote-only pricing; heavy and power-hungry for a small robot | ✗ |
+| Slamtec RPLIDAR C1 [141] | $99 | 2D | 360° | 12 m | Not listed | No | Lowest-cost option; adequate for a flat-floor test cart | 2D scan plane tilts as the robot walks | ●○○ |
+| Slamtec RPLIDAR A1M8 [142] | ~$116 | 2D, triangulation | 360° | 12 m | 8,000 | No | Low cost | 2D; older triangulation design | ●○○ |
+| LDROBOT LD19 / STL-19P [143] | ≈$148 (A$209.95) | 2D, time of flight | 360° | 12 m | 4,500 | No | Plain 230,400-baud UART: a Teensy can read it directly | 2D; low point rate | ●○○ |
+| Slamtec RPLIDAR S2 [142] | ~$584 | 2D, time of flight | 360° | 30 m | 32,000 | No | Long-range 2D | Still has the 2D tilt problem | ●○○ |
+| Slamtec RPLIDAR S3 [142] | ~$770 | 2D, time of flight | 360° | 40 m | 32,000 | No | IP65 outdoor 2D; longest 2D range | Still has the 2D tilt problem; highest 2D cost | ●○○ |
 
 **Mounting guidelines:**
 
@@ -983,25 +1048,383 @@ A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A
 
 ---
 
-## 10. Build system and toolchain
+## 10. Development environment and toolchain
 
-A build system turns source code into executables by invoking the compiler and linker in the correct order and rebuilding only what has changed since the last build. CMake does not compile code itself. The build is described once in `CMakeLists.txt`; CMake translates it into build files for a back end such as Ninja or Make, and the back end runs the compiler: GCC or Clang for the computer, `arm-none-eabi-gcc` for the Teensy boards. The choice between Ninja and Make is therefore made under CMake, whereas Meson or Bazel would replace CMake.
+### 10.1 Purpose of this section
 
-The recommended setup is CMake with Ninja for both the computer and the Teensy boards, from one repository with one preset per target. Every recommended tool is free. CMake 4.x is current, and 4.4 appeared around July 2026 [133]. CMake 4.0 removed support for projects that declare a minimum version below 3.5 [134], so new files should declare `cmake_minimum_required(VERSION 3.28)` or newer; 3.28 is the first release with C++20 module support [135].
+This section was created to define a single development environment for all of the robot's software before the code base grows. The project requires that every program be edited, built, debugged and loaded from Visual Studio Code (VS Code) on either Linux or Windows, so that developers can work on either system without maintaining two sets of project files. The computer code is compiled by each system's native compiler, GCC on Linux and MSVC on Windows, and the leg and hub firmware by the compiler in the Zephyr SDK, which is the same on both systems. Because the firmware and the computer exchange the packet structs of section 8.2, both must compile the same shared headers, and the language standards must be chosen so that those headers compile identically in every build.
 
-### 10.1 Back ends CMake can drive
+A build system turns source code into executables by invoking the compiler and linker in the correct order and rebuilding only what has changed since the last build. CMake does not compile code itself. The build is described once in `CMakeLists.txt`; CMake translates it into build files for a back end such as Ninja or Make, and the back end runs the compiler. The choice between Ninja and Make is therefore made under CMake, whereas Meson or Bazel would replace CMake. CMake 4.x is current, and 4.4 appeared around July 2026 [144]. CMake 4.0 removed support for projects that declare a minimum version below 3.5 [145], so new files should declare `cmake_minimum_required(VERSION 3.28)` or newer; 3.28 is the first release with C++20 module support [146].
 
-A build back end reads a dependency graph of source files and outputs, and runs the compiler only for outputs whose inputs have changed. CMake calls these back ends generators and delegates compilation to one of them, selected with `-G` or the `generator` field in a preset. Back ends differ in speed, parallelism, platform support and support for C++20 modules, which require the build tool to scan sources for dependencies before compiling. Table XXI compares those back ends to show why Ninja is the recommended choice and what the alternatives would gain or lose. The `CMakeLists.txt` files are unchanged whichever back end is selected, so this choice is inexpensive to revisit.
+The environment must meet the following requirements:
 
-**TABLE XXI: Back ends that CMake can drive**
+- **Editor:** VS Code on Linux and Windows, with one set of project files stored in the repository.
+- **Build:** CMake with the Ninja back end for every target, selected through CMake presets.
+- **Computer code:** C++20, compiled natively with GCC on Linux and MSVC on Windows.
+- **Firmware:** the Zephyr RTOS with C++23, compiled with the Zephyr SDK and flashed to the Teensy 4.1 boards from VS Code.
+- **Shared code:** the packet headers in `common/` compile unchanged in every build.
+- **Cost:** free for an individual developer or a small team.
+
+The section is organized in two parts. Sections 10.2 and 10.3 present the selected configuration: the toolchain, and the VS Code project files that were tested. Sections 10.4–10.9 present the alternatives that were considered, beginning with the C++ language standards, and the reasons they were not selected. Choices outside this environment, such as the performance add-ons in section 7.6, are evaluated in their own sections.
+
+### 10.2 Selected toolchain
+
+A toolchain is the set of programs that turns source code into a running program: an editor, a build description tool, a build back end, a compiler with its standard library and, for a microcontroller, a loader that transfers the program to the board. The robot needs two compiler toolchains in one workspace, because the computer and the Teensy boards use different processors and operating systems. The computer code is compiled natively by each system's own compiler, so that libraries and debuggers behave as in any other project on that system. The firmware is cross-compiled, that is, compiled on the development computer for the Teensy's Arm Cortex-M7, by the GCC compiler in the Zephyr SDK, which is the same version on Linux and Windows and therefore produces the same firmware on either system. CMake selects the toolchain through presets, named build configurations stored in the repository, and VS Code runs the presets through its CMake Tools extension. Table XXII compares the selected tools by cost, role and version.
+
+The selected toolchain costs nothing for an individual developer or a small team: every tool is free, and MSVC is obtained through Visual Studio Community 2026, which is free for individuals, academic use, open-source projects and non-enterprise organizations of up to five users [147]. Every tool in Table XXII runs on both Linux and Windows except the native compilers, which are paired one per system. The runner-up environment is CLion with the same presets (section 10.8), which requires a paid license for commercial use.
+
+**TABLE XXII: Selected development toolchain (October 31, 2026)**
+
+| Tool | Cost | Role | Version | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- |
+| VS Code with CMake Tools [148] | $0 | Editor, and front end for building and debugging on both systems | Current release | One set of project files for Linux and Windows; selects presets, builds, and starts the debugger on the built program; runs flashing as a task | Extensions must be installed on each machine; the debugger differs by system, GDB on Linux and the Visual Studio debugger on Windows [149] | ●●● |
+| CMake [150] | $0 (BSD-3-Clause) | Build description and presets | 4.x current [144]; 3.28 or newer required; tested with 3.28.3 | Presets select the compiler, back end and target; a preset's `condition` hides it on systems where it does not apply; Zephyr builds through CMake directly | Unintuitive language (section 10.6) | ●●● |
+| Ninja [151] | $0 (Apache 2.0) | Build back end for every preset | 1.11 or newer; tested with 1.11.1 | Fastest back end (section 10.5); the same back end for the computer and the firmware on both systems | Separate installation on each system; parallel jobs should be limited on the 8 GB Jetson | ●●● |
+| GCC [152] | $0 (GPL-3.0 with runtime exception) | C++20 compiler for the computer on Linux | GCC 13 on Ubuntu 24.04, the base of JetPack 7.2 [153]; tested with 13.3.0 | Native compiler of the Jetson's operating system; complete C++20 support apart from modules | Some C++23 library features, such as `std::print`, require GCC 14 | ●●● |
+| MSVC [154] | $0 under Visual Studio Community terms [147]; paid Visual Studio license for enterprises | C++20 compiler and debugger for the computer on Windows | 14.51 in Visual Studio 2026 18.6; 14.52 release candidate on October 27, 2026 [155] | Native Windows compiler with the integrated Visual Studio debugger; `/std:c++20` is a stable mode | Options and warnings differ from GCC, so compiler flags are set per preset; the C++23 mode is still a preview in 14.51 | ●●● |
+| Zephyr [34] | $0 (Apache 2.0) | RTOS and firmware build system | 4.5.0, released October 28, 2026; long-term-support release 4.6 planned for April 2027 | Builds with plain CMake through `find_package(Zephyr)`, so the firmware presets sit beside the computer presets [156]; drivers, threads, logging and networking (section 6.3) | Needs its Python packages and the `ZEPHYR_BASE` environment variable; Kconfig and devicetree must be learned | ●●● |
+| Zephyr SDK [39] | $0 | Cross-compiler and C++ standard library for the Teensy's Cortex-M7 | 1.0.1: GCC 14.3.0 and LLVM 19.1.7; Linux, macOS and Windows hosts | The same compiler version on both systems; registers itself with CMake, so the project contains no compiler path | 172 MB to download for the minimal SDK and the Arm toolchain on Linux (measured); only the `arm-zephyr-eabi` toolchain is needed | ●●● |
+| west and teensy_loader_cli [157] | $0 (Apache 2.0 and GPL-3.0) | Flashing the leg and hub boards over USB: west is Zephyr's command-line tool, and teensy_loader_cli is PJRC's command-line loader | west 1.5.0; teensy_loader_cli 2.3 | `west flash` rebuilds the image if needed and calls teensy_loader_cli through Zephyr's runner, started from a VS Code task | The board's program button must be pressed before each flash; no debugger support for this board [41] | ●●● |
+| C++23 for the firmware [37] | $0 | Language standard of the leg and hub firmware | `CONFIG_STD_CPP23=y` with the full GNU C++ library | `std::expected` for error handling without exceptions and `std::byteswap` for byte order, both compiled in the test | Shared headers must avoid C++23 features, because the computer code uses C++20 | ●●● |
+| C++20 for the computer and shared code | $0 | Language standard of the computer program and of `common/` | `cxx_std_20` in CMake | Stable in GCC 13 and MSVC 14.51; `std::span` and `std::bit_cast` suit packet handling | C++23 library additions unavailable until MSVC 14.52 is adopted (section 10.4) | ●●● |
+
+### 10.3 VS Code environment
+
+VS Code is a free source-code editor whose language support, build integration and debugging come from extensions. Three extensions make it a complete C++ environment for this project. CMake Tools reads `CMakePresets.json`, offers only the presets whose condition matches the current system, configures and builds the selected preset with Ninja, and passes the path of the built program to the debugger [148]. On Windows it also loads the MSVC environment before configuring a preset that sets the `architecture` and `toolset` fields with the `external` strategy [148], so VS Code need not be started from a Visual Studio developer prompt. The clangd language server, a background program built on the Clang compiler front end that analyzes code for the editor, provides navigation, completion and error checking from the `compile_commands.json` file that CMake writes for each build, so it follows the exact options of the active preset, including the firmware's; the Microsoft C/C++ extension supplies the debuggers. Table XXIII compares these extensions.
+
+All three extensions are free. CMake Tools and clangd should be installed together with the C/C++ extension, whose IntelliSense engine, its own code analyzer, should be disabled so that clangd alone analyzes the code. A current clangd should be used: the clangd 18 packaged with Ubuntu 24.04 did not recognize `std::expected` in the firmware's GCC 14 library, while clangd 22.1.1 analyzed the firmware and computer sources without errors. The runner-up is the C/C++ extension's own IntelliSense, which is re-enabled by removing one line from `settings.json`.
+
+**TABLE XXIII: VS Code extensions**
+
+| Extension | Cost | Role | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- |
+| CMake Tools (`ms-vscode.cmake-tools`) [148] | $0 | Presets, configuration, building and the launch target | Reads `CMakePresets.json` directly; hides presets whose condition fails; loads the MSVC environment on Windows; supplies the built program's path to `launch.json` | Flashing is outside its scope and runs as a task | ●●● |
+| clangd (`llvm-vs-code-extensions.vscode-clangd`) | $0 | Navigation, completion and diagnostics | Uses the `compile_commands.json` of the active preset, so firmware and computer code are analyzed with their own options; the same analyzer on Linux and Windows; can download the clangd program itself | Needs `--query-driver` to read the Zephyr compiler's built-in header paths, and a `.clangd` file that removes two GCC-only options (both tested); conflicts with the C/C++ extension's IntelliSense, which must be disabled | ●●● |
+| C/C++ (`ms-vscode.cpptools`) [149] | $0 | Debugging the computer program | One `launch.json` serves both systems: `cppdbg` with GDB on Linux and `cppvsdbg` on Windows | Its IntelliSense duplicates clangd and is disabled; the Teensy firmware cannot be debugged, because the board has no debug probe | ●●● |
+
+The environment consists of the files below, all stored in the repository so that every developer receives the same configuration. On the robot, the computer code is built natively on the Jetson with the `linux-gcc` preset; cross-compiling from a laptop is faster but more complex to set up.
+
+```text
+robot/
+├── .vscode/
+│   ├── extensions.json      # recommended extensions
+│   ├── settings.json        # presets, clangd, IntelliSense off
+│   ├── tasks.json           # flash the leg or hub firmware
+│   └── launch.json          # debug the computer program (GDB or MSVC)
+├── .clangd                  # removes GCC-only options for clangd
+├── CMakePresets.json        # computer preset per system, firmware presets
+├── CMakeLists.txt           # computer build or Zephyr firmware build
+├── common/packets.hpp       # structs from section 8.2, used by both sides
+├── firmware/
+│   ├── leg/prj.conf         # Zephyr options: C++23, full C++ library, logging
+│   ├── leg/src/main.cpp
+│   ├── hub/prj.conf
+│   └── hub/src/main.cpp
+└── pc/
+    ├── CMakeLists.txt
+    └── main.cpp             # estimator, controller, perception
+```
+
+`CMakePresets.json` defines one computer preset per system and one firmware preset per board role. The `condition` field shows `linux-gcc` only on Linux and `windows-msvc` only on Windows, while the firmware presets appear on both. The `external` strategy for `architecture` and `toolset` tells CMake Tools to load the 64-bit MSVC environment before configuring [148][150].
+
+```json
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "PC, Linux, GCC",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "windows-msvc",
+      "displayName": "PC, Windows, MSVC",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "architecture": { "value": "x64", "strategy": "external" },
+      "toolset": { "value": "host=x64", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "teensy41-leg",
+      "displayName": "Firmware, leg, Teensy 4.1, Zephyr",
+      "inherits": "base",
+      "cacheVariables": {
+        "BOARD": "teensy41",
+        "FIRMWARE_APP": "leg",
+        "CONF_FILE": "${sourceDir}/firmware/leg/prj.conf"
+      }
+    },
+    {
+      "name": "teensy41-hub",
+      "displayName": "Firmware, hub, Teensy 4.1, Zephyr",
+      "inherits": "base",
+      "cacheVariables": {
+        "BOARD": "teensy41",
+        "FIRMWARE_APP": "hub",
+        "CONF_FILE": "${sourceDir}/firmware/hub/prj.conf"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "linux-gcc", "configurePreset": "linux-gcc" },
+    { "name": "windows-msvc", "configurePreset": "windows-msvc" },
+    { "name": "teensy41-leg", "configurePreset": "teensy41-leg" },
+    { "name": "teensy41-hub", "configurePreset": "teensy41-hub" }
+  ]
+}
+```
+
+The top-level `CMakeLists.txt` builds either the computer program or a Zephyr firmware image, depending on whether the preset defines `BOARD`. Building Zephyr through `find_package(Zephyr)` in plain CMake is a documented alternative to `west build` [156], and it lets one preset file drive both kinds of build.
+
+```cmake
+cmake_minimum_required(VERSION 3.28)
+
+if(DEFINED BOARD)
+  # Firmware presets: Zephyr selects the Zephyr SDK compiler and C++23 (prj.conf)
+  find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+  project(robot_firmware LANGUAGES C CXX)
+  target_sources(app PRIVATE firmware/${FIRMWARE_APP}/src/main.cpp)
+  target_include_directories(app PRIVATE common)
+else()
+  # PC presets: native GCC on Linux, MSVC on Windows, C++20
+  project(robot_pc LANGUAGES CXX)
+  add_library(common INTERFACE)
+  target_include_directories(common INTERFACE common)
+  target_compile_features(common INTERFACE cxx_std_20)
+  add_subdirectory(pc)
+endif()
+```
+
+`pc/CMakeLists.txt` and a minimal test program for the computer:
+
+```cmake
+add_executable(controller main.cpp)
+target_link_libraries(controller PRIVATE common)
+set_target_properties(controller PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+```
+
+```cpp
+#include "packets.hpp"
+#include <cstdio>
+#include <span>
+
+int main() {
+    static_assert(__cplusplus >= 202002L, "C++20 required");
+    LegState legs[4]{};
+    std::span<const LegState> view{legs};
+    std::printf("C++ %ld: %zu legs, %zu bytes per state packet\n",
+                static_cast<long>(__cplusplus), view.size(), sizeof(LegState));
+}
+```
+
+Each firmware image has a Zephyr configuration file, `prj.conf`, which selects C++23 and the full C++ standard library; the leg and hub files are identical at this stage:
+
+```text
+CONFIG_CPP=y
+CONFIG_STD_CPP23=y
+CONFIG_REQUIRES_FULL_LIBCPP=y
+CONFIG_LOG=y
+```
+
+A minimal leg firmware, which uses the C++23 features `std::expected` and `std::byteswap` together with Zephyr's logging; the hub firmware differs only in its module name:
+
+```cpp
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <bit>
+#include <expected>
+#include "packets.hpp"
+
+LOG_MODULE_REGISTER(leg, LOG_LEVEL_INF);
+
+static_assert(__cplusplus >= 202302L, "C++23 required");
+
+static std::expected<uint16_t, int> read_flags(bool ok) {
+    if (!ok) return std::unexpected(-1);
+    return std::byteswap(static_cast<uint16_t>(0x0102));
+}
+
+int main() {
+    LegState state{};
+    while (true) {
+        auto flags = read_flags(true);
+        state.flags = flags.value_or(0);
+        ++state.seq;
+        LOG_INF("seq %u, %u-byte state packet", state.seq, unsigned(sizeof(state)));
+        k_msleep(1000);
+    }
+    return 0;
+}
+```
+
+`.vscode/extensions.json` prompts VS Code to install the three extensions:
+
+```json
+{
+  "recommendations": [
+    "ms-vscode.cmake-tools",
+    "llvm-vs-code-extensions.vscode-clangd",
+    "ms-vscode.cpptools"
+  ]
+}
+```
+
+`.vscode/settings.json` makes CMake Tools use the presets, copies the active preset's `compile_commands.json` to the top folder for clangd, lets clangd ask the Zephyr compiler for its built-in header paths, and turns off the C/C++ extension's IntelliSense:
+
+```json
+{
+  "cmake.useCMakePresets": "always",
+  "cmake.copyCompileCommands": "${workspaceFolder}/compile_commands.json",
+  "clangd.arguments": ["--query-driver=**/arm-zephyr-eabi-g++*"],
+  "C_Cpp.intelliSenseEngine": "disabled"
+}
+```
+
+`.clangd` removes two GCC options that Clang does not recognize from the firmware's compile commands:
+
+```yaml
+CompileFlags:
+  Remove: [-mfp16-format=*, -fno-reorder-functions]
+```
+
+`.vscode/tasks.json` flashes the firmware through `west flash`, which rebuilds the image if needed and then calls teensy_loader_cli:
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Flash leg firmware",
+      "type": "shell",
+      "command": "west",
+      "args": ["flash", "-d", "${workspaceFolder}/build/teensy41-leg"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Flash hub firmware",
+      "type": "shell",
+      "command": "west",
+      "args": ["flash", "-d", "${workspaceFolder}/build/teensy41-hub"],
+      "problemMatcher": []
+    }
+  ]
+}
+```
+
+`.vscode/launch.json` starts the computer program built by the active preset, with GDB on Linux or the Visual Studio debugger on Windows [149]:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "PC program (Linux, GDB)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${command:cmake.launchTargetPath}",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb"
+    },
+    {
+      "name": "PC program (Windows, MSVC)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${command:cmake.launchTargetPath}",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
+```
+
+**One-time setup on each system:**
+
+1. VS Code should be installed, and the recommended extensions accepted when the repository folder is first opened.
+2. The native compiler should be installed: GCC, GDB, CMake and Ninja from the system packages on Linux, or Visual Studio Community 2026 with the *Desktop development with C++* workload on Windows, plus CMake and Ninja.
+3. Zephyr's host tools and Python packages should be installed as described in the Zephyr getting-started guide, which uses `apt` on Ubuntu and `winget` on Windows and places west in a Python virtual environment [158]. CMake and the flashing tasks both need that environment, so it should be activated before VS Code is started, or its scripts folder added to `PATH`.
+4. Zephyr 4.5.0 should be fetched with west. The Teensy needs only the NXP hardware layer and the CMSIS modules, which a project filter selects before the download:
+
+   ```sh
+   git clone --branch v4.5.0 https://github.com/zephyrproject-rtos/zephyr zephyrproject/zephyr
+   cd zephyrproject
+   west init -l zephyr
+   west config manifest.project-filter -- "-.*,+hal_nxp,+cmsis_6,+cmsis"
+   west update
+   pip install -r zephyr/scripts/requirements-base.txt
+   ```
+
+5. The Zephyr SDK 1.0.1 should be installed with its Arm toolchain and registered with CMake. `west sdk install` performs both steps [158]; alternatively, the downloaded SDK's setup script installs the toolchain with `-t arm-zephyr-eabi` and registers the SDK with `-c` on Linux (`setup.sh`), or with `/t arm-zephyr-eabi` and `/c` on Windows (`setup.cmd`) [159].
+6. The `ZEPHYR_BASE` environment variable should point at the `zephyr` folder, as a user environment variable on Windows or in the shell profile on Linux, so that CMake Tools finds Zephyr.
+7. The teensy_loader_cli program should be on `PATH`: built from source on Linux, together with PJRC's udev rules (device-permission rules) so that the board can be flashed without administrator rights, and on Windows from the package for MSYS2, a distribution of Unix tools for Windows [157].
+
+**Routine use in VS Code:**
+
+1. A configure preset is selected with the CMake Tools command *CMake: Select Configure Preset*: `PC, Linux, GCC` on Linux, `PC, Windows, MSVC` on Windows, or one of the firmware presets on either system.
+2. *CMake: Build* builds it. The active preset's `compile_commands.json` is copied to the top folder, and clangd switches to its options.
+3. The computer program is debugged with the matching configuration in *Run and Debug*.
+4. A board is flashed by pressing its program button and then running *Tasks: Run Task* with *Flash leg firmware* or *Flash hub firmware*.
+5. Log output from the firmware appears on the UART at pins 0 and 1, which the board's devicetree assigns to Zephyr's console [35], and is read through a 3.3 V USB-serial adapter; the USB port serves only for flashing unless a USB console is configured.
+
+The same builds run from a terminal:
+
+```sh
+cmake --preset linux-gcc    && cmake --build --preset linux-gcc       # computer, Linux
+cmake --preset windows-msvc && cmake --build --preset windows-msvc    # computer, Windows
+cmake --preset teensy41-leg && cmake --build --preset teensy41-leg    # leg firmware, either system
+west flash -d build/teensy41-leg                                      # after pressing the program button
+```
+
+Outside VS Code, the Windows computer preset must be configured from a Visual Studio developer command prompt, which provides the MSVC environment that CMake Tools otherwise loads.
+
+These files were tested on October 31, 2026, on Ubuntu 24.04.5 with GCC 13.3.0, CMake 3.28.3, Ninja 1.11.1, Zephyr 4.5.0, Zephyr SDK 1.0.1 (GCC 14.3.0) and west 1.5.0. The Linux computer preset built and ran, printing C++ version 202002 and the 55-byte state packet size. Both firmware presets built `zephyr.hex` with `-std=c++23`, the picolibc C library and the GNU C++ standard library; each image used 42,852 bytes of flash (0.51% of 8 MB) and 6,656 bytes of the 256 KB region that the linker reports as RAM. `west flash` invoked teensy_loader_cli through Zephyr's runner, which stopped because no board was attached. Version 22.1.1 of clangd analyzed the firmware and computer sources without errors using these settings. The Windows preset, the VS Code extensions themselves and flashing a real board were not tested, because no Windows system, VS Code installation or Teensy board was available.
+
+### 10.4 Alternatives considered: C++ language standards
+
+The C++ language is revised by the ISO C++ committee (WG21) every three years, and each revision, identified by its year, adds language features and standard-library components while keeping almost all earlier code valid. Compilers implement each revision gradually, so a new standard is usable only once every compiler in the project supports the features the code relies on. This project compiles the same shared headers with three compilers, GCC on Linux, MSVC on Windows and the Zephyr SDK's GCC 14.3 for the firmware, so the computer code is limited by the less capable of the first two, and the firmware by the C++ configuration that Zephyr offers. Zephyr 4.5.0 lets the firmware select any standard from C++98 to C++26, with C++11 as its default [37], and supports classes, exceptions, run-time type information and the standard library, but not the standard library's threads and mutexes [38]. The choice of standard determines which features are available, not the speed of code that uses the same features. Table XXIV compares the standards from C++11 to C++26 for the firmware and both computer compilers.
+
+The firmware should use C++23 and the computer and shared code C++20, at no cost. Zephyr enables C++23 with one configuration option, and the firmware test compiled `std::expected` and `std::byteswap` with the SDK's GCC 14.3, so the firmware gains error handling without exceptions. MSVC 14.51 still labels its C++23 mode a preview [154], so the computer code should remain at C++20, which GCC 16.1 has also adopted as its default [160], until MSVC 14.52, reported on October 27, 2026 to make C++23 production-ready [155], is released and adopted. Headers in `common/` should use only C++20 features so that they compile identically in both builds. C++20 for both the firmware and the computer is the runner-up, and C++26 should not be used until all three compilers support it outside experimental modes.
+
+**TABLE XXIV: C++ language standards for the firmware and the computer**
+
+| Standard | Cost | Main additions | Zephyr 4.5 firmware (SDK GCC 14.3) | Linux computer (GCC 13) | Windows computer (MSVC 14.51) | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| C++11 | $0 | `auto`, lambdas, move semantics, `constexpr`, `std::atomic` | Zephyr's default (`CONFIG_STD_CPP11`) [37] | Supported | No C++11 mode; `/std:c++14` is the oldest | Widest compatibility with older libraries | No `std::optional`, `std::span` or concepts; dated style | ●○○ |
+| C++14 | $0 | Generic lambdas, relaxed `constexpr`, `std::make_unique` | Supported | Supported | Supported; MSVC's default mode | Small step beyond C++11 | Same gaps as C++11 | ●○○ |
+| C++17 | $0 | `std::optional`, `std::variant`, `std::string_view`, `if constexpr`, structured bindings | Supported | Supported | Supported (`/std:c++17`) | Mature and widely used in embedded C++ | No concepts, `std::span` or designated initializers | ●●○ |
+| C++20 | $0 | Concepts, `std::span`, `std::bit_cast`, designated initializers, `consteval`, coroutines, modules | Supported (`CONFIG_STD_CPP20`) | Supported, except modules: CMake scans modules only with GCC 14 or newer [151] | Supported (`/std:c++20`) | Stable in all three compilers; `std::span` and `std::bit_cast` suit packet handling | Modules are not usable across the three builds | ●●● for the computer and shared code |
+| C++23 | $0 | `std::expected`, `std::print`, `std::byteswap`, deducing `this` | Supported (`CONFIG_STD_CPP23`); `std::expected` and `std::byteswap` compiled in the test | Partly supported; `std::print` and other library features need GCC 14 | Preview (`/std:c++23preview`) in 14.51 [154]; the 14.52 release candidate is reported production-ready [155] | `std::expected` handles errors without exceptions; `std::byteswap` handles byte order | Not yet stable in MSVC 14.51; library gaps in GCC 13 | ●●● for the firmware; ●●○ for the computer until MSVC 14.52 is adopted |
+| C++26 | $0 | Static reflection, contracts, `std::execution` | Selectable (`CONFIG_STD_CPP26`) [37], but the SDK's GCC 14.3 lacks reflection and contracts | GCC 16.1 offers reflection and contracts as experimental features [160]; GCC 13 has neither | Only through `/std:c++latest`, with no documented C++26 support [154] | Reflection could generate packet serialization and logging code from struct definitions | Completed by WG21 in March 2026 [161]; no compiler in this project supports it fully | ✗ for now |
+
+Bare-metal firmware built with Teensyduino 1.62 uses GCC 11.3.1 [162], so on that path the C++23 features in Table XXIV would be only partly available.
+
+### 10.5 Alternatives considered: build back ends
+
+A build back end reads a dependency graph of source files and outputs, and runs the compiler only for outputs whose inputs have changed. CMake calls these back ends generators and delegates compilation to one of them, selected with `-G` or the `generator` field in a preset. Back ends differ in speed, parallelism, platform support and support for C++20 modules, which require the build tool to scan sources for dependencies before compiling. Table XXV compares those back ends to show why Ninja is the recommended choice and what the alternatives would gain or lose. The `CMakeLists.txt` files are unchanged whichever back end is selected, so this choice is inexpensive to revisit.
+
+**TABLE XXV: Back ends that CMake can drive**
 
 | Back end (`-G`) | Cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- |
-| Ninja | Free (Apache 2.0) | Fastest builds, and fastest at checking that nothing changed. Uses all cores by default. One of the few back ends with C++20 module support (Ninja 1.11 or newer) [136]. Short, clean output. Since 2025 it can share build jobs with Make-based sub-builds [137] | Extra install (`apt install ninja-build`). `build.ninja` is not meant to be read or edited. Using every core can run an 8 GB Jetson out of memory on heavy code like Eigen or Pinocchio, so parallelism should be limited with `-j4` | ●●● |
+| Ninja | Free (Apache 2.0) | Fastest builds, and fastest at checking that nothing changed. Uses all cores by default. One of the few back ends with C++20 module support (Ninja 1.11 or newer) [151]. Short, clean output. Since 2025 it can share build jobs with Make-based sub-builds [163] | Extra install (`apt install ninja-build`). `build.ninja` is not meant to be read or edited. Using every core can run an 8 GB Jetson out of memory on heavy code like Eigen or Pinocchio, so parallelism should be limited with `-j4` | ●●● |
 | Ninja Multi-Config | Free | Debug and Release builds in one folder. Also supports modules | `CMAKE_BUILD_TYPE` is ignored and `--config` must be passed on every build. Slightly steeper learning curve | ●●○ |
 | Unix Makefiles (GNU Make) | Free (GPL-3.0) | Installed everywhere. Familiar. Allows building from any subfolder | Slower, especially when checking for changes. Parallel builds require `-j`. No C++20 module support. Noisy output | ●●○ |
-| Visual Studio 2022 / 2026 (MSBuild) | Community edition free for individuals; paid editions for companies | Best Windows debugger. Debug and Release in one solution. Supports modules | Windows only. Does not fit Jetson or Teensy builds. Slower than Ninja | ●○○ |
-| FASTBuild (new in CMake 4.2 [138]) | Free | Built-in caching and builds spread across several machines | Newly added to CMake. Small Linux user base | ●○○ |
+| Visual Studio 2022 / 2026 (MSBuild) | Community edition free for individuals; paid editions for companies | Best Windows debugger. Debug and Release in one solution. Supports modules | Windows only, so Linux and Windows would use different back ends. Does not fit Jetson or Teensy builds. Slower than Ninja | ●○○ |
+| FASTBuild (new in CMake 4.2 [164]) | Free | Built-in caching and builds spread across several machines | Newly added to CMake. Small Linux user base | ●○○ |
 | Xcode | Free, macOS only | Native on macOS | Mac only. Not applicable to Jetson or Teensy builds | ✗ |
 | Windows Make variants (MinGW, MSYS, NMake, JOM, Watcom) | Free | Work with older Windows toolchains | Slow. Legacy. Ninja does the same job better on Windows | ✗ |
 | Green Hills MULTI | Commercial, quote only | Certified commercial embedded toolchain | Expensive. Nothing on the robot needs it | ✗ |
@@ -1009,15 +1432,15 @@ A build back end reads a dependency graph of source files and outputs, and runs 
 
 The `ninja` program can also be replaced by others that read the same files: samurai (a small C rewrite), n2 (Rust, by Ninja's original author) or siso (Google's, built for remote execution). None offers a significant benefit here.
 
-### 10.2 CMake and the tools that could replace it
+### 10.6 Alternatives considered: CMake and the tools that could replace it
 
-A build description tool, sometimes called a meta-build system, records how a project is built (its sources, libraries, compiler options and dependencies) in a language independent of any one compiler or back end. Such tools differ in their language, how they locate third-party libraries, their support for cross-compilation, and the size of their ecosystem, which determines how many libraries already ship build files for them. Table XXII compares CMake with the tools that could replace it. Each row is the build description that would be written in place of `CMakeLists.txt`, with CMake in the first row as the baseline, to show what switching would gain or cost. CMake remains the recommended tool, because nearly every library in the software stack already ships CMake support. Unlike the back-end choice, switching here later would require rewriting every build file.
+A build description tool, sometimes called a meta-build system, records how a project is built (its sources, libraries, compiler options and dependencies) in a language independent of any one compiler or back end. Such tools differ in their language, how they locate third-party libraries, their support for cross-compilation, and the size of their ecosystem, which determines how many libraries already ship build files for them. Table XXVI compares CMake with the tools that could replace it. Each row is the build description that would be written in place of `CMakeLists.txt`, with CMake in the first row as the baseline, to show what switching would gain or cost. CMake remains the recommended tool, because nearly every library in the software stack already ships CMake support. Unlike the back-end choice, switching here later would require rewriting every build file.
 
-**TABLE XXII: CMake and alternative build tools**
+**TABLE XXVI: CMake and alternative build tools**
 
 | Tool | Build description language | License and cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| CMake | CMake language (`CMakeLists.txt`) | BSD-3-Clause, $0 | The standard for C++. Eigen, OSQP, Pinocchio, librealsense and OpenCV all ship CMake packages, so `find_package` locates them directly. Drives every back end in section 10.1. Cross-compiles with toolchain files for both the Teensy and the Jetson. Presets, tests (CTest) and packaging (CPack) built in. Supported by every C++ editor. Zephyr, ESP-IDF and the Pico SDK use it too | The language is unintuitive: every value is a string, scoping is confusing, and generator expressions are hard to read. Many tutorials teach the outdated global-variable style instead of modern per-target settings. Error messages can be cryptic. Two steps (configure, then build). One compiler per build folder. No package manager of its own. Old projects break as versions move on (4.0 dropped minimum versions below 3.5) | ●●● |
+| CMake | CMake language (`CMakeLists.txt`) | BSD-3-Clause, $0 | The standard for C++. Eigen, OSQP, Pinocchio, librealsense and OpenCV all ship CMake packages, so `find_package` locates them directly. Drives every back end in section 10.5. Cross-compiles with toolchain files for both the Teensy and the Jetson. Presets, tests (CTest) and packaging (CPack) built in. Supported by every C++ editor. Zephyr, ESP-IDF and the Pico SDK use it too | The language is unintuitive: every value is a string, scoping is confusing, and generator expressions are hard to read. Many tutorials teach the outdated global-variable style instead of modern per-target settings. Error messages can be cryptic. Two steps (configure, then build). One compiler per build folder. No package manager of its own. Old projects break as versions move on (4.0 dropped minimum versions below 3.5) | ●●● |
 | Meson | Its own simple language | Apache 2.0, $0 | Cleanest syntax. Runs on Ninja. Good cross-compile files and sensible defaults | Smaller ecosystem. Most libraries in this stack ship CMake packages, not Meson | ●●○ |
 | Bazel | Starlark (Python-like) | Apache 2.0, $0 | Fully reproducible builds. Shared remote cache. Scales to very large codebases with many languages | Steep learning curve and heavy to run. Embedded cross-compiling is hard. Libraries need Bazel build files | ●○○ |
 | Buck2 | Starlark | MIT or Apache 2.0, $0 | Very fast. Remote execution | Small community outside Meta. Few embedded examples | ●○○ |
@@ -1034,76 +1457,45 @@ A build description tool, sometimes called a meta-build system, records how a pr
 
 Pants and Please also exist, but they are monorepo tools with weak C++ support.
 
-### 10.3 Building the Teensy firmware
+### 10.7 Alternatives considered: building and flashing the firmware
 
-Microcontroller firmware is built by cross-compilation: a compiler running on the development computer generates machine code for a different processor, here the Teensy's Arm Cortex-M7. The build must also compile the board's support library, link the program at the memory addresses defined by a linker script, convert the result to a file format the bootloader accepts, and transfer it to the board. The Teensy firmware therefore needs a different compiler (`arm-none-eabi-gcc`) and PJRC's Teensy core library, which is packaged for the Arduino IDE rather than for CMake. Table XXIII compares the ways to build and flash it. Each option is judged mainly on how well it integrates with the CMake project for the computer, so both sides can share the same packet headers.
+Microcontroller firmware is built by cross-compilation, as described in section 10.2. The build must also compile the board's support code, link the program at the memory addresses defined by a linker script, convert the result to a file format the bootloader accepts, and transfer it to the board. With Zephyr, the SDK compiler and Zephyr's board files supply these steps; for bare-metal or FreeRTOS firmware, they come from `arm-none-eabi-gcc` and PJRC's Teensy core library, which is packaged for the Arduino IDE rather than for CMake. Table XXVII compares the ways to build and flash the firmware. Each option is judged mainly on how well it integrates with the CMake project for the computer, so both sides can share the same packet headers.
 
-The recommended approach is a CMake toolchain file with teensy-cmake-macros, with the boards flashed by `teensy_loader_cli`.
+Zephyr's own CMake build, flashed with `west flash`, is recommended at no cost, because it belongs to the selected RTOS and runs from the same presets as the computer code (section 10.3). For bare-metal or FreeRTOS firmware, the runner-up is a CMake toolchain file with teensy-cmake-macros, whose tested files are kept in section 10.9.
 
-**TABLE XXIII: Options for building and flashing the Teensy firmware**
+**TABLE XXVII: Options for building and flashing the Teensy firmware**
 
 | Option | Build system inside | License and cost | Advantages | Disadvantages | Rating with CMake |
 | --- | --- | --- | --- | --- | --- |
-| CMake toolchain file + teensy-cmake-macros [139], flashed with teensy_loader_cli [140] | CMake + Ninja | MIT and GPL-3.0, $0 | Same tools and editor as the computer. Shares `packets.hpp` directly. Straightforward to automate. Tested on Teensy 4.1; needs CMake 3.24 or newer. Generates the `.hex` file | Community-maintained. By default it builds a pinned fork of the Teensy core (`newdigate/teensy-cores`), so core versions must be tracked manually. Arduino libraries are imported one by one. No upload step, so a `teensy_loader_cli` target is added (section 10.5) | ●●● |
-| PlatformIO | SCons | Apache 2.0, $0 | Supports Teensy 4.1 [141]. Downloads the compiler automatically. Library manager and unit tests | A second build system next to CMake: the Teensy code builds with `pio`, not `cmake`, so the two sides do not share one build | ●●○ |
+| Zephyr CMake build [156], flashed with `west flash` and teensy_loader_cli [157] | CMake + Ninja | Apache 2.0 and GPL-3.0, $0 | Same presets, back end and editor as the computer code. Builds without west through `find_package(Zephyr)`. The SDK compiler runs on Linux and Windows [39]. Shares `packets.hpp` directly. Tested October 31, 2026 | Requires `ZEPHYR_BASE` and Zephyr's Python packages. Teensyduino libraries unavailable. The program button must be pressed before each flash | ●●● |
+| CMake toolchain file + teensy-cmake-macros [165], flashed with teensy_loader_cli [157] | CMake + Ninja | MIT and GPL-3.0, $0 | Same tools and editor as the computer. Shares `packets.hpp` directly. Straightforward to automate. Tested on Teensy 4.1; needs CMake 3.24 or newer. Generates the `.hex` file | Community-maintained. By default it builds a pinned fork of the Teensy core (`newdigate/teensy-cores`), so core versions must be tracked manually. Arduino libraries are imported one by one. No upload step, so a `teensy_loader_cli` target is added (section 10.9) | ●●● for bare metal or FreeRTOS |
+| PlatformIO | SCons | Apache 2.0, $0 | Supports Teensy 4.1 [166]. Downloads the compiler automatically. Library manager and unit tests | A second build system next to CMake: the Teensy code builds with `pio`, not `cmake`, so the two sides do not share one build | ●●○ |
 | Arduino IDE 2 / arduino-cli + Teensyduino | Arduino builder | AGPL-3.0 / GPL-3.0, $0 | Official path. Every Teensy library works. Easiest start | Sketch-folder layout. Hard to share code with the computer project. Weak for tests | ●○○ |
-| PJRC's Makefile in the Teensy core | Make | Free | Official. Simple. Used as the base for scripted Teensy builds [142] | Not CMake. Libraries are managed by hand | ●○○ |
-| Zephyr `west` | CMake + Ninja | Apache 2.0, $0 | CMake-based already | Thin Teensy port [36] (no CAN out of the box) | ●○○ |
-| NuttX | Make | Apache 2.0, $0 | Full Teensy port with CAN [34] | Its own build environment, separate from the main project | ●○○ |
+| PJRC's Makefile in the Teensy core | Make | Free | Official. Simple. Used as the base for scripted Teensy builds [167] | Not CMake. Libraries are managed by hand | ●○○ |
+| NuttX | Make | Apache 2.0, $0 | Full Teensy port with CAN [43] | Its own build environment, separate from the main project | ●○○ |
 
-### 10.4 Tools that plug into CMake
+### 10.8 Alternatives considered: tools that plug into CMake
 
-Beyond the build tool itself, several supporting tools shorten the edit-compile-test cycle. Compiler caches reuse earlier results when the same source is compiled again; faster linkers shorten the final link step; dependency managers download third-party libraries at pinned versions; and editor integrations use the compiler's own command lines to provide accurate code navigation. These are not build systems but add-ons that make a CMake project faster to build, easier to navigate and easier to test. Table XXIV shows what each adds, to identify the few worth enabling from the start.
+Beyond the build tool itself, several supporting tools shorten the edit-compile-test cycle. Compiler caches reuse earlier results when the same source is compiled again; faster linkers shorten the final link step; dependency managers download third-party libraries at pinned versions; and editor integrations use the compiler's own command lines to provide accurate code navigation. These are not build systems but add-ons that make a CMake project faster to build, easier to navigate and easier to test. Table XXVIII shows what each adds, to identify the few worth enabling from the start.
 
-Four of these are recommended from the start: ccache, presets, `compile_commands.json` and CTest, used with any of the three editors.
+Three of these are used from the start at no cost: presets, `compile_commands.json` with clangd, and CTest, all within VS Code (section 10.3). The ccache compiler cache should be added to the computer presets once it is installed on each machine, with embedded debug information on Windows, and mold may shorten links on Linux. CLion is the runner-up editor.
 
-**TABLE XXIV: Supporting tools for CMake**
+**TABLE XXVIII: Supporting tools for CMake**
 
 | Tool | What it does | License and cost | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| ccache / sccache | Cache compiler output | GPL-3.0 / Apache 2.0, $0 | Rebuilds after a clean drop from minutes to seconds. Turn on with `CMAKE_CXX_COMPILER_LAUNCHER=ccache` | Uses disk space. The build fails if the preset names ccache and it is not installed | ●●● |
-| mold / lld | Faster linkers | MIT / Apache 2.0, $0 | Much faster links on the computer | Not used for the Teensy (keep GNU ld and the linker script) | ●●○ |
+| ccache / sccache | Cache compiler output | GPL-3.0 / Apache 2.0, $0 | Rebuilds after a clean drop from minutes to seconds. Turn on with `CMAKE_CXX_COMPILER_LAUNCHER=ccache`. Supports GCC and MSVC [168] | Uses disk space. The build fails if the preset names ccache and it is not installed. With MSVC, debug information must be embedded in the object files (`/Z7`), set with `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` in CMake 3.25 or newer [169] | ●●● |
+| mold / lld | Faster linkers | MIT / Apache 2.0, $0 | Much faster links on the computer | mold does not link MSVC builds. Not used for the firmware, which keeps GNU ld and its linker script | ●●○ |
 | CMakePresets.json | Saved configurations | Part of CMake, $0 | One command per target. Read by VS Code, CLion and CI | Another file to keep current | ●●● |
 | FetchContent / CPM.cmake | Download dependencies at configure time | Part of CMake / MIT, $0 | Built in (CPM is a thin wrapper). Versions pinned in the repository | Slower first configure. Needs network access the first time | ●●○ |
 | vcpkg / Conan | Package managers | MIT, $0 | Prebuilt binaries for many libraries | Extra tool. Embedded support is weaker | ●○○ |
 | `compile_commands.json` + clangd | Code navigation | Part of CMake / Apache 2.0, $0 | Works in any editor. Turn on with `CMAKE_EXPORT_COMPILE_COMMANDS=ON` | None worth mentioning | ●●● |
 | CTest | Test runner built into CMake | Part of CMake, $0 | Runs unit tests for the controller math on the computer | Hardware tests still require a dedicated setup | ●●● |
-| Editors: VS Code + CMake Tools, CLion, Qt Creator | Code editing and debugging | VS Code and Qt Creator $0; CLion free for non-commercial use since May 2025 [143], paid for commercial use | All three read CMake projects and presets directly | CLion needs a paid license if this becomes a product | ●●● |
+| Editors: VS Code + CMake Tools, CLion, Qt Creator | Code editing and debugging | VS Code and Qt Creator $0; CLion free for non-commercial use since May 2025 [170], paid for commercial use | All three read CMake projects and presets directly; VS Code is selected (section 10.3) | CLion needs a paid license if this becomes a product | ●●● |
 
-### 10.5 Project setup
+### 10.9 Alternatives considered: bare-metal firmware build files
 
-One repository holds both sides. CMake uses one compiler per build folder, so the computer code (GCC or Clang) and the Teensy firmware (`arm-none-eabi-gcc`) are two presets that build into separate folders. The packet structs from section 8.2 live in `common/`, which both sides link, so a change to a packet can never reach only one side. Native builds on the Jetson are recommended initially; cross-compiling from a laptop is faster but more complex to set up.
-
-```text
-robot-dog/
-├── CMakePresets.json        # "pc" and "teensy" presets, both on Ninja
-├── CMakeLists.txt           # shared code, then pc/ or firmware/
-├── cmake/teensy41.cmake     # toolchain file for arm-none-eabi-gcc
-├── common/packets.hpp       # structs from section 8.2, used by both sides
-├── firmware/                # leg and hub Teensy code
-└── pc/                      # estimator, controller, perception
-```
-
-`CMakePresets.json`:
-
-```json
-{
-  "version": 6,
-  "configurePresets": [
-    { "name": "pc", "generator": "Ninja", "binaryDir": "build/pc",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release",
-                          "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
-                          "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" } },
-    { "name": "teensy", "generator": "Ninja", "binaryDir": "build/teensy",
-      "toolchainFile": "cmake/teensy41.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
-  ],
-  "buildPresets": [
-    { "name": "pc", "configurePreset": "pc" },
-    { "name": "teensy", "configurePreset": "teensy" }
-  ]
-}
-```
+Before Zephyr was selected, the bare-metal firmware path was set up with teensy-cmake-macros. Its toolchain file and firmware build file are kept below as tested references for bare-metal or FreeRTOS firmware; the presets and top-level files of that version are superseded by section 10.3. In that setup, a `teensy` preset pointed its `toolchainFile` at `cmake/teensy41.cmake`, and the top-level `CMakeLists.txt` defined the `common` interface target for both builds.
 
 `cmake/teensy41.cmake`, adapted from teensy-cmake-macros:
 
@@ -1118,31 +1510,6 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(CMAKE_C_COMPILER   ${COMPILERPATH}arm-none-eabi-gcc)
 set(CMAKE_CXX_COMPILER ${COMPILERPATH}arm-none-eabi-g++)
 set(CMAKE_CXX_LINK_EXECUTABLE "${CMAKE_C_COMPILER} <FLAGS> <CMAKE_CXX_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
-```
-
-Top-level `CMakeLists.txt`:
-
-```cmake
-cmake_minimum_required(VERSION 3.28)
-project(robot_dog LANGUAGES C CXX)
-
-# Packet structs and other code both sides share
-add_library(common INTERFACE)
-target_include_directories(common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/common)
-
-if(CMAKE_CROSSCOMPILING)          # "teensy" preset
-  add_subdirectory(firmware)
-else()                            # "pc" preset
-  add_subdirectory(pc)
-endif()
-```
-
-`pc/CMakeLists.txt`:
-
-```cmake
-add_executable(controller main.cpp)
-target_link_libraries(controller PRIVATE common)
-target_compile_features(controller PRIVATE cxx_std_20)
 ```
 
 `firmware/CMakeLists.txt`, with a target that flashes a leg:
@@ -1166,23 +1533,15 @@ add_custom_target(upload_leg
   DEPENDS leg_firmware.elf)
 ```
 
-The hub firmware is added the same way, with its own executable and upload target. Routine commands:
-
-```sh
-cmake --preset pc     && cmake --build --preset pc          # computer code
-cmake --preset teensy && cmake --build --preset teensy      # all Teensy firmware
-cmake --build --preset teensy --target upload_leg           # flash one leg over USB
-```
-
-These files were test-built on October 30, 2026, with CMake 3.28, Ninja 1.11, ccache 4.9 and Ubuntu's `arm-none-eabi-gcc` 13.2. The computer preset built and ran, and the Teensy preset built a working `.hex` from the Teensy core, which `teensy_loader_cli` 2.3 accepted for `--mcu=TEENSY41`. Flashing a real board was not tested.
+A leg is then flashed with `cmake --build --preset teensy --target upload_leg`, and the hub firmware is added the same way, with its own executable and upload target. These files were test-built on October 30, 2026, with CMake 3.28, Ninja 1.11, ccache 4.9 and Ubuntu's `arm-none-eabi-gcc` 13.2. The Teensy preset built a working `.hex` from the Teensy core, which `teensy_loader_cli` 2.3 accepted for `--mcu=TEENSY41`. Flashing a real board was not tested.
 
 ---
 
 ## 11. Hardware builds and budget
 
-Table XXV itemizes three complete hardware configurations at different price points. The budget build uses low-cost serial-bus servos and omits the lidar, which suits a desktop-scale prototype for software development. The recommended build uses the components selected in sections 5–9. The premium build substitutes the actuators used in Unitree's own quadrupeds, an industrial-grade IMU and higher-end perception sensors. All three share the same microcontrollers, network and software, so code developed on one build carries over to the others.
+Table XXIX itemizes three complete hardware configurations at different price points. The budget build uses low-cost serial-bus servos and omits the lidar, which suits a desktop-scale prototype for software development. The recommended build uses the components selected in sections 5–9. The premium build substitutes the actuators used in Unitree's own quadrupeds, an industrial-grade IMU and higher-end perception sensors. All three share the same microcontrollers, network and software, so code developed on one build carries over to the others.
 
-**TABLE XXV: Hardware builds and budget**
+**TABLE XXIX: Hardware builds and budget**
 
 | Part | Budget (desktop-scale robot) | Recommended | Premium |
 | --- | --- | --- | --- |
@@ -1198,13 +1557,13 @@ Table XXV itemizes three complete hardware configurations at different price poi
 
 Not included: battery, frame, feet and foot-contact sensors, actuator-bus transceivers (about $4–13 each, 4–8 per robot), Ethernet patch cables, a DC-DC supply for the switch, connectors and wiring. The premium IMU is converted from £407.55 at $1.34 per pound.
 
-All software in this plan is free: the Teensy core or NuttX on the microcontrollers; PREEMPT_RT Linux, GCC or Clang, the sensor SDKs and the libraries in section 7.5 on the computer; CMake, Ninja and the other build tools in section 10. The one exception is CLion, which needs a paid license for commercial use.
+All software in this plan is free for a research team: Zephyr and its SDK on the microcontrollers; PREEMPT_RT Linux, GCC, the sensor SDKs and the libraries in sections 7.5 and 7.6 on the computer; and VS Code, CMake, Ninja and the other tools in section 10. MSVC is free through Visual Studio Community for individuals, academic and open-source work, and non-enterprise organizations of up to five users; Microsoft defines an enterprise as an organization with more than 250 PCs or more than $1 million in annual revenue, and such an organization needs a paid Visual Studio license [147]. CLion, the runner-up editor, needs a paid license for commercial use.
 
 ---
 
 ## 12. Sources
 
-Numbers in square brackets throughout this study, such as [1], refer to the sources below, numbered in order of first citation. Each address is written out in full so that it opens from any Markdown viewer. Prices were checked on October 29–30, 2026.
+Numbers in square brackets throughout this study, such as [1], refer to the sources below, numbered in order of first citation. Each address is written out in full so that it opens from any Markdown viewer. Prices were checked on October 29–31, 2026, and software versions on October 30–31, 2026.
 
 ### 12.1 Prices and exchange rates
 
@@ -1258,148 +1617,175 @@ Numbers in square brackets throughout this study, such as [1], refer to the sour
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 34 | Teensy 4.x board docs (Apache NuttX) | Board configs, CAN on all 3 ports, 10 µs tickless mode | https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html |
-| 35 | freertos-teensy (GitHub) | FreeRTOS port for Teensy | https://www.github.com/tsandmann/freertos-teensy |
-| 36 | Teensy 4 board (Zephyr Project) | Peripherals enabled on the Teensy | https://docs.zephyrproject.org/3.7.0/boards/pjrc/teensy4/doc/index.html |
-| 37 | Zephyr vs FreeRTOS in 2026 (Hubble) | Ecosystem and learning-curve comparison | https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/ |
-| 38 | ThreadX FAQ (Eclipse Foundation) | MIT license | https://threadx.io/faq/ |
-| 39 | ChibiOS home page (ChibiOS) | ChibiOS/RT kernel and HAL | https://chibios.sourceforge.net |
-| 40 | License header (chlicense.h) (ChibiOS) | Zero-cost license for up to 500 cores | https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html |
-| 41 | embOS price list (SEGGER) | $4,980 and $7,480 per core and compiler | https://www.segger.com/pricelist-embos.html |
-| 42 | Mbed (Wikipedia) | End of life in July 2026 | https://en.wikipedia.org/wiki/Mbed |
+| 34 | Releases (Zephyr Project) | Zephyr 4.5.0 released October 28, 2026; long-term-support release 4.6 planned for April 2027 | https://docs.zephyrproject.org/latest/releases/index.html |
+| 35 | Teensy 4 board files, v4.5.0 (GitHub, Zephyr Project) | FlexCAN1–3 and Ethernet enabled; console on LPUART6 (pins 0 and 1); teensy runner with `--mcu=TEENSY41` | https://github.com/zephyrproject-rtos/zephyr/tree/v4.5.0/boards/pjrc/teensy4 |
+| 36 | BSD sockets (Zephyr Project) | Socket API for UDP, TCP and packet sockets | https://docs.zephyrproject.org/latest/services/connectivity/networking/api/sockets.html |
+| 37 | C++ library Kconfig, v4.5.0 (GitHub, Zephyr Project) | Language standards C++98 to C++26 selectable; C++11 is the default | https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/lib/cpp/Kconfig |
+| 38 | C++ language support (Zephyr Project) | Supported C++ features and standard-library options; unsupported features | https://docs.zephyrproject.org/latest/develop/languages/cpp/index.html |
+| 39 | Zephyr SDK 1.0.1 release (NewReleases) | GCC 14.3.0 and LLVM 19.1.7; Linux, macOS and Windows hosts | https://newreleases.io/project/github/zephyrproject-rtos/sdk-ng/release/v1.0.1 |
+| 40 | Zephyr vs FreeRTOS in 2026 (Hubble) | Ecosystem and learning-curve comparison | https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/ |
+| 41 | Teensy 4 board, version 4.1 documentation (Zephyr Project) | Supported peripherals; flashing with `west flash`; debugging not supported | https://docs.zephyrproject.org/4.1.0/boards/pjrc/teensy4/doc/index.html |
+| 42 | freertos-teensy (GitHub) | FreeRTOS port for Teensy | https://www.github.com/tsandmann/freertos-teensy |
+| 43 | Teensy 4.x board docs (Apache NuttX) | Board configs, CAN on all 3 ports, 10 µs tickless mode | https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html |
+| 44 | ThreadX FAQ (Eclipse Foundation) | MIT license | https://threadx.io/faq/ |
+| 45 | ChibiOS home page (ChibiOS) | ChibiOS/RT kernel and HAL | https://chibios.sourceforge.net |
+| 46 | License header (chlicense.h) (ChibiOS) | Zero-cost license for up to 500 cores | https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html |
+| 47 | embOS price list (SEGGER) | $4,980 and $7,480 per core and compiler | https://www.segger.com/pricelist-embos.html |
+| 48 | Mbed (Wikipedia) | End of life in July 2026 | https://en.wikipedia.org/wiki/Mbed |
 
 ### 12.5 Central computers
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 43 | Jetson price increases (Notebookcheck) | Jetson prices since July 2026 | https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html |
-| 44 | Jetson Orin Nano Super (Microcontrollers Lab) | 7–25 W power range | https://microcontrollerslab.com/?p=44315 |
-| 45 | Orin Nano 2 announcement (RTTNews) | Orin Nano 2 ships in the first half of 2027 | https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics |
-| 46 | Raspberry Pi price changes (Phoronix) | Pi 5 prices as of October 1, 2026 | https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50 |
-| 47 | Enable real-time Ubuntu (Canonical) | Real-time kernel for Raspberry Pi | https://ubuntu.com/blog/enable-real-time-ubuntu |
-| 48 | Orange Pi 5 Max vs ROCK 5B (DEV Community) | ROCK 5B+ price, mid-2026 | https://dev.to/revenueclaw/orange-pi-5-max-vs-rock-5b-the-32gb-sbc-battle-in-2026-3ho0 |
-| 49 | LattePanda IOTA (DFRobot) | $339 and $459 prices, availability | https://www.dfrobot.com/product-2989.html |
-| 50 | LattePanda Mu search (DFRobot) | Mu module and carrier prices | https://www.dfrobot.com/search-lattepanda-mu.html |
-| 51 | LattePanda search (DFRobot) | LattePanda prices and stock | https://www.dfrobot.com/search-Lattepanda.html |
-| 52 | LattePanda Sigma (Pakronics) | Up to 44 W power draw | https://www.pakronics.com.au/products/lattepanda-sigma-x86-windows-linux-single-board-computer-server-df-dfr1091 |
-| 53 | Kria KR260 starter kit (AMD) | KR260 price and cores | https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html |
-| 54 | PYNQ-Z2 (AMD) | PYNQ-Z2 board | https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html |
-| 55 | PYNQ-Z2 overview (Notebookcheck) | Two Cortex-A9 cores at 650 MHz, Zynq-7020 | https://www.notebookcheck.net/TUL-PYNQ-Z2-An-Arduino-and-Raspberry-Pi-compatible-Xilinx-Zynq-C7Z020-based-PYNQ-development-board.426529.0.html |
-| 56 | Jetson AGX Thor dev kit (Electronics-Lab) | 40–130 W power range | https://www.electronics-lab.com/get-nvidia-jetson-agx-thor-developer-kit-at-just-3499-with-2070-tflops-ai-performance-for-edge-ai-and-robotics/ |
+| 49 | Jetson price increases (Notebookcheck) | Jetson prices since July 2026 | https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html |
+| 50 | Jetson Orin Nano Super (Microcontrollers Lab) | 7–25 W power range | https://microcontrollerslab.com/?p=44315 |
+| 51 | Orin Nano 2 announcement (RTTNews) | Orin Nano 2 ships in the first half of 2027 | https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics |
+| 52 | Raspberry Pi price changes (Phoronix) | Pi 5 prices as of October 1, 2026 | https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50 |
+| 53 | Enable real-time Ubuntu (Canonical) | Real-time kernel for Raspberry Pi | https://ubuntu.com/blog/enable-real-time-ubuntu |
+| 54 | Orange Pi 5 Max vs ROCK 5B (DEV Community) | ROCK 5B+ price, mid-2026 | https://dev.to/revenueclaw/orange-pi-5-max-vs-rock-5b-the-32gb-sbc-battle-in-2026-3ho0 |
+| 55 | LattePanda IOTA (DFRobot) | $339 and $459 prices, availability | https://www.dfrobot.com/product-2989.html |
+| 56 | LattePanda Mu search (DFRobot) | Mu module and carrier prices | https://www.dfrobot.com/search-lattepanda-mu.html |
+| 57 | LattePanda search (DFRobot) | LattePanda prices and stock | https://www.dfrobot.com/search-Lattepanda.html |
+| 58 | LattePanda Sigma (Pakronics) | Up to 44 W power draw | https://www.pakronics.com.au/products/lattepanda-sigma-x86-windows-linux-single-board-computer-server-df-dfr1091 |
+| 59 | Kria KR260 starter kit (AMD) | KR260 price and cores | https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html |
+| 60 | PYNQ-Z2 (AMD) | PYNQ-Z2 board | https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html |
+| 61 | PYNQ-Z2 overview (Notebookcheck) | Two Cortex-A9 cores at 650 MHz, Zynq-7020 | https://www.notebookcheck.net/TUL-PYNQ-Z2-An-Arduino-and-Raspberry-Pi-compatible-Xilinx-Zynq-C7Z020-based-PYNQ-development-board.426529.0.html |
+| 62 | Jetson AGX Thor dev kit (Electronics-Lab) | 40–130 W power range | https://www.electronics-lab.com/get-nvidia-jetson-agx-thor-developer-kit-at-just-3499-with-2070-tflops-ai-performance-for-edge-ai-and-robotics/ |
 
 ### 12.6 Real-time software and libraries
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 57 | Real-time officially comes to Linux (eeNews Europe) | PREEMPT_RT in mainline Linux since 6.12 | https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/ |
-| 58 | Real-time Ubuntu (Canonical) | `apt install ubuntu-realtime` on Ubuntu 26.04 | https://ubuntu.com/real-time?format=md |
-| 59 | Real-time Ubuntu 24.04 (Phoronix) | Free Ubuntu Pro on up to 5 machines | https://www.phoronix.com/news/Ubuntu-24.04-LTS-Real-Time |
-| 60 | Xenomai 4 overview (Xenomai project) | EVL dual-kernel design | https://v4.xenomai.org/overview/ |
-| 61 | Xenomai 4 on Edge2 (Khadas forum) | 7.7 µs worst-case latency on an RK3588 board | https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912 |
-| 62 | PREEMPT_RT on Jetson (Seeed Studio wiki) | Prebuilt real-time kernel packages | https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/ |
-| 63 | QNX Everywhere (BlackBerry QNX) | Free QNX for non-commercial use | https://blackberry.qnx.com/en/products/qnx-everywhere |
-| 64 | IntervalZero RTX64 (embedded world) | RTX64 product listing | https://embedded-world.de/en/exhibitors-products/i/intervalzero/rtx64 |
-| 65 | INtime RTOS datasheet (TenAsys) | INtime features | https://tenasys.com/wp-content/uploads/2021/08/TenAsys-INtime-RTOS-datasheet-07022024.pdf |
-| 66 | iceoryx2 (docs.rs) | Zero-copy design; Apache 2.0 or MIT license | https://docs.rs/crate/iceoryx2/latest |
-| 67 | LCM (GitHub) | LGPL 2.1 license, UDP multicast | https://github.com/lcm-proj/lcm |
-| 68 | Eclipse Zenoh (GitHub) | EPL 2.0 or Apache 2.0 license | https://github.com/eclipse-zenoh/zenoh |
-| 69 | eCAL (GitHub) | Apache 2.0 license, recorder and player | https://github.com/eclipse-ecal/ecal |
-| 70 | libzmq (GitHub) | MPL 2.0 license | https://github.com/zeromq/libzmq |
-| 71 | Eigen (GitLab) | MPL 2.0 license, header-only | https://gitlab.com/libeigen/eigen |
-| 72 | Pinocchio (GitHub) | BSD-2 license | https://github.com/stack-of-tasks/pinocchio |
-| 73 | OSQP (GitHub) | Apache 2.0 license | https://github.com/osqp/osqp |
-| 74 | qpOASES (GitHub) | LGPL 2.1 license | https://github.com/coin-or/qpOASES |
-| 75 | acados (GitHub) | BSD-2 license | https://github.com/acados/acados |
-| 76 | CasADi (GitHub) | LGPL 3.0 license | https://github.com/casadi/casadi |
-| 77 | GTSAM (GitHub) | BSD license | https://github.com/borglab/gtsam |
-| 78 | KISS-ICP (GitHub) | MIT license, C++ core without ROS | https://github.com/PRBonn/kiss-icp |
-| 79 | OpenCV (GitHub) | Apache 2.0 license | https://github.com/opencv/opencv |
-| 80 | Open3D (GitHub) | MIT license | https://github.com/isl-org/Open3D |
-| 81 | mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
-| 82 | Cheetah-Software (GitHub (MIT Biomimetics)) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
+| 63 | Real-time officially comes to Linux (eeNews Europe) | PREEMPT_RT in mainline Linux since 6.12 | https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/ |
+| 64 | Real-time Ubuntu (Canonical) | `apt install ubuntu-realtime` on Ubuntu 26.04 | https://ubuntu.com/real-time?format=md |
+| 65 | Real-time Ubuntu 24.04 (Phoronix) | Free Ubuntu Pro on up to 5 machines | https://www.phoronix.com/news/Ubuntu-24.04-LTS-Real-Time |
+| 66 | Xenomai 4 overview (Xenomai project) | EVL dual-kernel design | https://v4.xenomai.org/overview/ |
+| 67 | Xenomai 4 on Edge2 (Khadas forum) | 7.7 µs worst-case latency on an RK3588 board | https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912 |
+| 68 | PREEMPT_RT on Jetson (Seeed Studio wiki) | Prebuilt real-time kernel packages | https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/ |
+| 69 | QNX Everywhere (BlackBerry QNX) | Free QNX for non-commercial use | https://blackberry.qnx.com/en/products/qnx-everywhere |
+| 70 | IntervalZero RTX64 (embedded world) | RTX64 product listing | https://embedded-world.de/en/exhibitors-products/i/intervalzero/rtx64 |
+| 71 | INtime RTOS datasheet (TenAsys) | INtime features | https://tenasys.com/wp-content/uploads/2021/08/TenAsys-INtime-RTOS-datasheet-07022024.pdf |
+| 72 | iceoryx2 (docs.rs) | Zero-copy design; Apache 2.0 or MIT license | https://docs.rs/crate/iceoryx2/latest |
+| 73 | LCM (GitHub) | LGPL 2.1 license, UDP multicast | https://github.com/lcm-proj/lcm |
+| 74 | Eclipse Zenoh (GitHub) | EPL 2.0 or Apache 2.0 license | https://github.com/eclipse-zenoh/zenoh |
+| 75 | eCAL (GitHub) | Apache 2.0 license, recorder and player | https://github.com/eclipse-ecal/ecal |
+| 76 | libzmq (GitHub) | MPL 2.0 license | https://github.com/zeromq/libzmq |
+| 77 | Eigen (GitLab) | MPL 2.0 license, header-only | https://gitlab.com/libeigen/eigen |
+| 78 | Pinocchio (GitHub) | BSD-2 license | https://github.com/stack-of-tasks/pinocchio |
+| 79 | OSQP (GitHub) | Apache 2.0 license | https://github.com/osqp/osqp |
+| 80 | qpOASES (GitHub) | LGPL 2.1 license | https://github.com/coin-or/qpOASES |
+| 81 | acados (GitHub) | BSD-2 license | https://github.com/acados/acados |
+| 82 | CasADi (GitHub) | LGPL 3.0 license | https://github.com/casadi/casadi |
+| 83 | GTSAM (GitHub) | BSD license | https://github.com/borglab/gtsam |
+| 84 | KISS-ICP (GitHub) | MIT license, C++ core without ROS | https://github.com/PRBonn/kiss-icp |
+| 85 | OpenCV (GitHub) | Apache 2.0 license | https://github.com/opencv/opencv |
+| 86 | Open3D (GitHub) | MIT license | https://github.com/isl-org/Open3D |
+| 87 | mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
+| 88 | Cheetah-Software (GitHub (MIT Biomimetics)) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
+| 89 | Installation (acados documentation) | Native MSVC build preliminary and not thoroughly tested; WSL or MinGW recommended on Windows | https://docs.acados.org/installation |
+| 90 | Build from sources (OSQP) | Windows build documented with MinGW (TDM-GCC); Visual Studio projects generated by CMake | https://osqp.org/docs/get_started/sources.html |
+| 91 | make_windows.mk (GitHub, qpOASES) | Makefile for compiling with Visual Studio (`cl`) under Windows | https://github.com/coin-or/qpOASES/blob/master/make_windows.mk |
+| 92 | pinocchio (prefix.dev, conda-forge) | Version 4.1.0 packages for win-64, linux-64 and linux-aarch64 | https://prefix.dev/channels/conda-forge/packages/pinocchio |
+| 93 | iceoryx2 0.9.3 (PyPI) | Linux and Windows listed as tier 2 platforms | https://pypi.org/project/iceoryx2/0.9.3/ |
 
 ### 12.7 Communication links
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 83 | Ethernet Kit for Teensy 4.1 (PJRC) | $3.90 jack kit | https://pjrc.com/store/ethernet_kit.html |
-| 84 | Ethernet Kit for Teensy 4.1 (SparkFun) | $9.95 alternative, in stock | https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html |
-| 85 | TL-SG108S deal (Slickdeals) | $24.99 list, $17.49 on sale | https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon |
-| 86 | QNEthernet (GitHub) | Raw Ethernet frames; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
-| 87 | Raspberry Pi to Teensy serial guide (Industrial Monitor Direct) | Teensy 4.x UARTs: 5 Mbaud reliable, 6 Mbaud marginal | https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide |
-| 88 | EtherCAT (Wikipedia) | Cycle times and clock-sync jitter | https://en.wikipedia.org/wiki/EtherCAT |
-| 89 | MAX3491 (Analog Devices) | 10 Mbps RS-485 transceiver, $2.96 at 1,000 units | https://www.analog.com/en/products/max3491.html |
-| 90 | 2-channel CAN-FD HAT (PiShop.us) | $54.95 Waveshare HAT | https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/ |
-| 91 | CANable 2.0 (Openlight Labs store) | $35 USB adapter; CAN-FD in beta | https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0 |
-| 92 | PCAN-USB FD (PHYTools store) | $347 USB adapter | https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter |
-| 93 | Sabrent 7-port hub deal (Slickdeals) | $45 list, $29.99 on sale | https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping |
-| 94 | EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
-| 95 | SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
+| 94 | Ethernet Kit for Teensy 4.1 (PJRC) | $3.90 jack kit | https://pjrc.com/store/ethernet_kit.html |
+| 95 | Ethernet Kit for Teensy 4.1 (SparkFun) | $9.95 alternative, in stock | https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html |
+| 96 | TL-SG108S deal (Slickdeals) | $24.99 list, $17.49 on sale | https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon |
+| 97 | QNEthernet (GitHub) | Raw Ethernet frames; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
+| 98 | Raspberry Pi to Teensy serial guide (Industrial Monitor Direct) | Teensy 4.x UARTs: 5 Mbaud reliable, 6 Mbaud marginal | https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide |
+| 99 | EtherCAT (Wikipedia) | Cycle times and clock-sync jitter | https://en.wikipedia.org/wiki/EtherCAT |
+| 100 | MAX3491 (Analog Devices) | 10 Mbps RS-485 transceiver, $2.96 at 1,000 units | https://www.analog.com/en/products/max3491.html |
+| 101 | 2-channel CAN-FD HAT (PiShop.us) | $54.95 Waveshare HAT | https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/ |
+| 102 | CANable 2.0 (Openlight Labs store) | $35 USB adapter; CAN-FD in beta | https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0 |
+| 103 | PCAN-USB FD (PHYTools store) | $347 USB adapter | https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter |
+| 104 | Sabrent 7-port hub deal (Slickdeals) | $45 list, $29.99 on sale | https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping |
+| 105 | EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
+| 106 | SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
 
 ### 12.8 Time synchronization
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 96 | GPS Breakout - NEO-M9N (SparkFun) | $76.50 price, 30 ns pulse accuracy | https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html |
-| 97 | GPSDO price list (Batronix) | Leo Bodnar GPSDOs, €155–399 net | https://www.batronix.com/shop/frequency-references/GPSDO/index.html |
-| 98 | CSAC SA65 (Microchip) | Chip-scale atomic clock, quote only | https://www.microchip.com/en-us/product/csac-sa65 |
-| 99 | Atomic clock on a chip, only $1500 (time-nuts mailing list) | First chip-scale atomic clock price, 2011 | https://www.febo.com/pipermail/time-nuts/2011-June/057595.html |
-| 100 | Low-noise chip-scale atomic clock (GPS World) | SA65 drift and power draw | https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/ |
-| 101 | flexPTP (GitHub) | Microcontroller PTP better than 100 ns | https://www.github.com/epagris/flexPTP |
-| 102 | IEEE1588 (PTP) features (GitHub) | QNEthernet's IEEE 1588 API is unreleased | https://github.com/ssilverman/QNEthernet/discussions/71 |
-| 103 | Time synchronization guide (Livox wiki) | GPS pulse-per-second wiring | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html |
+| 107 | GPS Breakout - NEO-M9N (SparkFun) | $76.50 price, 30 ns pulse accuracy | https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html |
+| 108 | GPSDO price list (Batronix) | Leo Bodnar GPSDOs, €155–399 net | https://www.batronix.com/shop/frequency-references/GPSDO/index.html |
+| 109 | CSAC SA65 (Microchip) | Chip-scale atomic clock, quote only | https://www.microchip.com/en-us/product/csac-sa65 |
+| 110 | Atomic clock on a chip, only $1500 (time-nuts mailing list) | First chip-scale atomic clock price, 2011 | https://www.febo.com/pipermail/time-nuts/2011-June/057595.html |
+| 111 | Low-noise chip-scale atomic clock (GPS World) | SA65 drift and power draw | https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/ |
+| 112 | flexPTP (GitHub) | Microcontroller PTP better than 100 ns | https://www.github.com/epagris/flexPTP |
+| 113 | IEEE1588 (PTP) features (GitHub) | QNEthernet's IEEE 1588 API is unreleased | https://github.com/ssilverman/QNEthernet/discussions/71 |
+| 114 | Time synchronization guide (Livox wiki) | GPS pulse-per-second wiring | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html |
 
 ### 12.9 Depth cameras
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 104 | Orbbec Gemini 335 (Switch Science) | $264 list price | https://www.switch-science.com/collections/%E5%85%A8%E5%95%86%E5%93%81/products/9994 |
-| 105 | Orbbec Gemini 335 (RobotShop) | $304 incl. US tariffs | https://www.robotshop.com/products/orbbec-gemini-335-camera |
-| 106 | RealSense D435i (CDW-G) | $351.11 price, in stock | https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174 |
-| 107 | RealSense D435i (Robotics Center) | Reseller price up to $550 | https://www.roboticscenter.ai/ar/store/product/intel-realsense-d435i |
-| 108 | Intel completes RealSense spinoff (Vision Systems Design) | RealSense independent of Intel since July 2025 | https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff |
-| 109 | Orbbec Gemini 335L (Switch Science) | $359 list price | https://www.switch-science.com/collections/%E5%A3%B2%E4%B8%8A%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0/products/9995 |
-| 110 | OAK-D Pro W (Streakwave) | $449 price | https://streakwave.focuspointsap.com/luxonis-oak-d-pro-w-12mp-imx378-wide-fixed-2xov9282-ir |
-| 111 | Camera store (Stereolabs) | ZED 2i and ZED Mini prices | https://www.stereolabs.com/en-pe/store/collections/cameras |
-| 112 | Best depth cameras for robotics (Robotics Center) | ZED Mini range, 0.1–15 m | https://www.roboticscenter.ai/de/blog/best-depth-cameras-robotics |
-| 113 | ZED X launch (Generation NT) | ZED X Mini from $549 | https://www.generation-nt.com/communiques-presse/stereolabs-eur-rugged-zed-x-is-the-first-3d-robot-camera-optimized-for-2031528 |
-| 114 | Imaging sensors (SparkFun) | OAK-D Lite $149.95 list, discontinued | https://www.sparkfun.com/sensors/imaging.html?p=2 |
-| 115 | Femto Bolt (Orbbec) | $418 price | https://store.orbbec.com/products/Femto-Bolt |
-| 116 | Arducam ToF camera (Arducam) | $49.99 price, 240×180 depth | https://www.arducam.com/blog/?p=88487 |
-| 117 | RealSense D457 (Switch Science) | $499 list price | https://www.switch-science.com/collections/intel/products/8712 |
+| 115 | Orbbec Gemini 335 (Switch Science) | $264 list price | https://www.switch-science.com/collections/%E5%85%A8%E5%95%86%E5%93%81/products/9994 |
+| 116 | Orbbec Gemini 335 (RobotShop) | $304 incl. US tariffs | https://www.robotshop.com/products/orbbec-gemini-335-camera |
+| 117 | RealSense D435i (CDW-G) | $351.11 price, in stock | https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174 |
+| 118 | RealSense D435i (Robotics Center) | Reseller price up to $550 | https://www.roboticscenter.ai/ar/store/product/intel-realsense-d435i |
+| 119 | Intel completes RealSense spinoff (Vision Systems Design) | RealSense independent of Intel since July 2025 | https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff |
+| 120 | Orbbec Gemini 335L (Switch Science) | $359 list price | https://www.switch-science.com/collections/%E5%A3%B2%E4%B8%8A%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0/products/9995 |
+| 121 | OAK-D Pro W (Streakwave) | $449 price | https://streakwave.focuspointsap.com/luxonis-oak-d-pro-w-12mp-imx378-wide-fixed-2xov9282-ir |
+| 122 | Camera store (Stereolabs) | ZED 2i and ZED Mini prices | https://www.stereolabs.com/en-pe/store/collections/cameras |
+| 123 | Best depth cameras for robotics (Robotics Center) | ZED Mini range, 0.1–15 m | https://www.roboticscenter.ai/de/blog/best-depth-cameras-robotics |
+| 124 | ZED X launch (Generation NT) | ZED X Mini from $549 | https://www.generation-nt.com/communiques-presse/stereolabs-eur-rugged-zed-x-is-the-first-3d-robot-camera-optimized-for-2031528 |
+| 125 | Imaging sensors (SparkFun) | OAK-D Lite $149.95 list, discontinued | https://www.sparkfun.com/sensors/imaging.html?p=2 |
+| 126 | Femto Bolt (Orbbec) | $418 price | https://store.orbbec.com/products/Femto-Bolt |
+| 127 | Arducam ToF camera (Arducam) | $49.99 price, 240×180 depth | https://www.arducam.com/blog/?p=88487 |
+| 128 | RealSense D457 (Switch Science) | $499 list price | https://www.switch-science.com/collections/intel/products/8712 |
 
 ### 12.10 Lidars
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 118 | 4D LiDAR L2 (Unitree) | L2 field of view, range and point rate | https://unitree.com/L2/ |
-| 119 | Unitree L2 (RobotShop) | $477.80 incl. US tariffs | https://www.robotshop.com/products/unitree-4d-lidar-l2 |
-| 120 | Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
-| 121 | Mid-360 (Livox) | 40 m at 10%, 70 m at 80% reflectivity | https://www.livoxtech.com/jp/mid-360 |
-| 122 | Mid-360 specs (Livox) | PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
-| 123 | Livox Mid-360L (OpenELAB) | €739 reseller price | https://openelab.io/fr/products/livox-mid-360l-3d-lidar |
-| 124 | JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
-| 125 | JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
-| 126 | RoboSense Airy (AIFITLAB) | $1,099 price | https://aifitlab.com/collections/robot-lidar/products/robosense-airy-lidar |
-| 127 | RoboSense Airy Lite (Robotics Center) | $779 price, backorder | https://www.roboticscenter.ai/store/product/robosense-airy-lite |
-| 128 | Used Ouster OS0 (eBay) | Used price, about $2,200 | https://www.ebay.com/itm/376113952535 |
-| 129 | Used Ouster OS0 (eBay Germany) | Used price, about $6,000 | https://www.ebay.de/itm/376027752274 |
-| 130 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
-| 131 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
-| 132 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
+| 129 | 4D LiDAR L2 (Unitree) | L2 field of view, range and point rate | https://unitree.com/L2/ |
+| 130 | Unitree L2 (RobotShop) | $477.80 incl. US tariffs | https://www.robotshop.com/products/unitree-4d-lidar-l2 |
+| 131 | Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
+| 132 | Mid-360 (Livox) | 40 m at 10%, 70 m at 80% reflectivity | https://www.livoxtech.com/jp/mid-360 |
+| 133 | Mid-360 specs (Livox) | PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
+| 134 | Livox Mid-360L (OpenELAB) | €739 reseller price | https://openelab.io/fr/products/livox-mid-360l-3d-lidar |
+| 135 | JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
+| 136 | JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
+| 137 | RoboSense Airy (AIFITLAB) | $1,099 price | https://aifitlab.com/collections/robot-lidar/products/robosense-airy-lidar |
+| 138 | RoboSense Airy Lite (Robotics Center) | $779 price, backorder | https://www.roboticscenter.ai/store/product/robosense-airy-lite |
+| 139 | Used Ouster OS0 (eBay) | Used price, about $2,200 | https://www.ebay.com/itm/376113952535 |
+| 140 | Used Ouster OS0 (eBay Germany) | Used price, about $6,000 | https://www.ebay.de/itm/376027752274 |
+| 141 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
+| 142 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
+| 143 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
 
-### 12.11 Build system and toolchain
+### 12.11 Development environment and toolchain
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 133 | CMake 4.4.0 release tracking (Red Hat Bugzilla) | CMake 4.4.0 released, July 2026 | https://bugzilla.redhat.com/show_bug.cgi?id=2452239 |
-| 134 | CMake 4.0.0 announcement (CMake Discourse) | Minimum versions below 3.5 no longer supported, March 2025 | https://discourse.cmake.org/t/cmake-4-0-0-available-for-download/13846 |
-| 135 | CMake 3.28.0 announcement (Kitware) | C++20 modules supported from 3.28 with Ninja and Visual Studio | https://www.kitware.com/cmake-3-28-0-available-for-download/ |
-| 136 | cmake-cxxmodules manual (CMake) | Generators and compilers that support modules; Ninja 1.11 or newer | https://cmake.org/cmake/help/git-stage/_sources/manual/cmake-cxxmodules.7.rst.txt |
-| 137 | Ninja merges jobserver support (TheBrokenRail) | Ninja shares build jobs with Make, 2025 | https://thebrokenrail.com/2025/06/30/ninja-jobserver.html |
-| 138 | CMake 4.2 release notes (CMake) | FASTBuild and Visual Studio 2026 generators added | https://cmake.org/cmake/help/v4.2/release/4.2.html |
-| 139 | teensy-cmake-macros (GitHub) | MIT license, tested on Teensy 4.1, CMake 3.24 or newer | https://www.github.com/newdigate/teensy-cmake-macros |
-| 140 | teensy-loader-cli package (MSYS2) | GPL-3.0 license, version 2.3, PJRC upstream | https://packages.msys2.org/base/mingw-w64-teensy-loader-cli |
-| 141 | Teensy 4.1 board (PlatformIO docs) | PlatformIO supports Teensy 4.1 | https://docs.platformio.org/en/latest/boards/teensy/teensy41.html |
-| 142 | Reproducible development environment for Teensy (kummerlaender.eu) | Make-based Teensy core build and command-line flashing | https://blog.kummerlaender.eu/article/reproducible_development_environment_teensy/ |
-| 143 | CLion is now free for non-commercial use (JetBrains) | CLion free for non-commercial use, May 2025 | https://blog.jetbrains.com/clion/2025/05/clion-is-now-free-for-non-commercial-use/ |
+| 144 | CMake 4.4.0 release tracking (Red Hat Bugzilla) | CMake 4.4.0 released, July 2026 | https://bugzilla.redhat.com/show_bug.cgi?id=2452239 |
+| 145 | CMake 4.0.0 announcement (CMake Discourse) | Minimum versions below 3.5 no longer supported, March 2025 | https://discourse.cmake.org/t/cmake-4-0-0-available-for-download/13846 |
+| 146 | CMake 3.28.0 announcement (Kitware) | C++20 modules supported from 3.28 with Ninja and Visual Studio | https://www.kitware.com/cmake-3-28-0-available-for-download/ |
+| 147 | Visual Studio Community (Microsoft) | Free for individuals, academic and open-source use, and up to 5 users in non-enterprise organizations; enterprise defined as more than 250 PCs or $1 million in revenue | https://visualstudio.microsoft.com/vs/community/ |
+| 148 | CMake presets in CMake Tools (GitHub, Microsoft) | Preset support, preset conditions, MSVC environment for the `external` strategy | https://github.com/microsoft/vscode-cmake-tools/blob/903aad3/docs/cmake-presets.md |
+| 149 | Configure launch.json for C/C++ debugging (Visual Studio Code) | `cppdbg` and `cppvsdbg` debugger types | https://code.visualstudio.com/docs/cpp/launch-json-reference |
+| 150 | cmake-presets(7) (CMake) | `condition`, `hidden`, `inherits`, `architecture` and `toolset` fields | https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html |
+| 151 | cmake-cxxmodules manual (CMake) | Generators and compilers that support modules; Ninja 1.11 or newer; GCC 14 or newer for module scanning | https://cmake.org/cmake/help/git-stage/_sources/manual/cmake-cxxmodules.7.rst.txt |
+| 152 | g++ package in Ubuntu 24.04 (Ubuntu Packages) | GCC 13 is the default C++ compiler on Ubuntu 24.04 | https://packages.ubuntu.com/noble/g++ |
+| 153 | Setting up the Jetson Orin Nano Super dev kit on JetPack 7.2 (NVIDIA Developer Forums) | JetPack 7.2 is based on Ubuntu 24.04 | https://forums.developer.nvidia.com/t/setting-up-the-nvidia-jetson-orin-nano-super-dev-kit-on-jetpack-7-2-a-practical-guide-june-2026/372490 |
+| 154 | What's new for MSVC (Microsoft Learn) | MSVC 14.51 in Visual Studio 2026 18.6; `/std:c++20`, `/std:c++23preview` and `/std:c++latest` | https://learn.microsoft.com/en-us/cpp/overview/what-s-new-for-msvc |
+| 155 | MSVC 14.52 release candidate makes C++23 production-ready (Visual Studio Magazine) | MSVC 14.52 release candidate, October 27, 2026 | https://visualstudiomagazine.com/articles/2026/10/27/msvc-14-52-release-candidate-makes-cpp-23-production-ready.aspx |
+| 156 | Using Zephyr without west (Zephyr Project) | Building a Zephyr application with plain CMake and `find_package(Zephyr)` | https://docs.zephyrproject.org/latest/develop/west/without-west.html |
+| 157 | teensy-loader-cli package (MSYS2) | GPL-3.0 license, version 2.3, PJRC upstream; Windows package | https://packages.msys2.org/base/mingw-w64-teensy-loader-cli |
+| 158 | Getting started guide (Zephyr Project) | Host tools through `apt` and `winget`; Python virtual environment for west; `west sdk install` | https://docs.zephyrproject.org/latest/develop/getting_started/index.html |
+| 159 | template_setup_win, v1.0.1 (GitHub, Zephyr Project) | Windows setup script options `/t` (install a toolchain) and `/c` (register the CMake package) | https://github.com/zephyrproject-rtos/sdk-ng/blob/v1.0.1/scripts/template_setup_win |
+| 160 | GCC 16.1 released (GCC announce mailing list) | GCC 16.1, April 30, 2026; C++20 by default; experimental reflection and contracts | https://gcc.gnu.org/pipermail/gcc-announce/2026/000190.html |
+| 161 | C++26 (Wikipedia) | Standard completed by WG21 in March 2026 | https://en.wikipedia.org/wiki/C%2B%2B26 |
+| 162 | Teensyduino download (PJRC) | Teensyduino 1.62 with GCC 11.3.1 | https://www.pjrc.com/teensy/td_download.html |
+| 163 | Ninja merges jobserver support (TheBrokenRail) | Ninja shares build jobs with Make, 2025 | https://thebrokenrail.com/2025/06/30/ninja-jobserver.html |
+| 164 | CMake 4.2 release notes (CMake) | FASTBuild and Visual Studio 2026 generators added | https://cmake.org/cmake/help/v4.2/release/4.2.html |
+| 165 | teensy-cmake-macros (GitHub) | MIT license, tested on Teensy 4.1, CMake 3.24 or newer | https://www.github.com/newdigate/teensy-cmake-macros |
+| 166 | Teensy 4.1 board (PlatformIO docs) | PlatformIO supports Teensy 4.1 | https://docs.platformio.org/en/latest/boards/teensy/teensy41.html |
+| 167 | Reproducible development environment for Teensy (kummerlaender.eu) | Make-based Teensy core build and command-line flashing | https://blog.kummerlaender.eu/article/reproducible_development_environment_teensy/ |
+| 168 | Supported platforms, compilers and languages (ccache) | GCC and MSVC support | https://ccache.dev/platform-compiler-language-support.html |
+| 169 | MS Visual Studio (GitHub, ccache wiki) | Embedded debug information (`/Z7`) required with MSVC | https://github.com/ccache/ccache/wiki/MS-Visual-Studio |
+| 170 | CLion is now free for non-commercial use (JetBrains) | CLion free for non-commercial use, May 2025 | https://blog.jetbrains.com/clion/2025/05/clion-is-now-free-for-non-commercial-use/ |
