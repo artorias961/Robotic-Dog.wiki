@@ -1,121 +1,80 @@
 # Electronics and Custom Circuits for a Quadruped Robot
 
-This page defines the custom circuit boards the quadruped robot needs around its off-the-shelf parts: a carrier board for each leg's Teensy 4.1, a hub board, and a power distribution board. It also covers foot-contact sensing, electrical noise, connectors and features that make the boards easy to debug. The boards connect the components selected on the Trade Study page and implement the power architecture on the Power System page.
+This page defines the electronics the quadruped robot needs around its off-the-shelf parts for the first milestone: one carrier board design for the Teensy 4.1, built in a leg variant and a hub variant, and a power panel assembled from off-the-shelf parts. It also covers contact detection, electrical noise, connectors and features that make the boards easy to debug.
 
-**As of:** October 31, 2026
+**As of:** November 1, 2026
 
-**Status:** Planning document. Part numbers are to be chosen during schematic design.
+**Status:** Planning document. Part numbers are chosen during schematic design.
 
 ## Contents
 
 1. [Purpose and scope](#1-purpose-and-scope)
 2. [Board set](#2-board-set)
-3. [Leg carrier board](#3-leg-carrier-board)
-4. [Hub board](#4-hub-board)
-5. [Power distribution board](#5-power-distribution-board)
-6. [Foot-contact sensing](#6-foot-contact-sensing)
-7. [Electrical noise, grounding and connectors](#7-electrical-noise-grounding-and-connectors)
-8. [Design for debugging](#8-design-for-debugging)
-9. [Open decisions and next steps](#9-open-decisions-and-next-steps)
-10. [Sources](#10-sources)
+3. [Carrier board](#3-carrier-board)
+4. [Power panel](#4-power-panel)
+5. [Contact detection](#5-contact-detection)
+6. [Electrical noise, grounding and connectors](#6-electrical-noise-grounding-and-connectors)
+7. [Design for debugging](#7-design-for-debugging)
+8. [Sources](#8-sources)
 
 ---
 
 ## 1. Purpose and scope
 
-A Teensy 4.1 cannot connect directly to the actuators, the network, the sync wire or the battery: each connection needs transceivers, connectors, protection or signal conditioning. Building these as small custom printed circuit boards, rather than wiring breakout modules by hand, gives repeatable assembly, locking connectors and fewer intermittent faults on a robot that vibrates. This page lists what each board must contain; schematics and layouts will follow from it.
+A Teensy 4.1 cannot connect directly to the actuators, the network, the sync wire or the motor bus: each connection needs transceivers, connectors or protection. One small printed circuit board, used five times, gives repeatable assembly, locking connectors and fewer intermittent faults than breakout modules wired by hand. A single design halves the schematic, layout and review work of separate leg and hub boards.
 
 ## 2. Board set
 
-The robot needs three kinds of custom board, which together carry every connection between the Teensy boards, the actuators, the sensors and the battery. Table I lists them with their main functions.
+**TABLE I: Electronics for the first milestone**
 
-**TABLE I: Custom boards**
-
-| Board | Quantity | Main functions | Main interfaces |
+| Item | Quantity | Main functions | Main interfaces |
 | --- | --- | --- | --- |
-| Leg carrier board | 4 | Holds a leg Teensy; connects it to the leg's actuators, the network, the sync wire and the foot sensor | CAN to 3 actuators, Ethernet, sync input, foot-sensor input, logic power |
-| Hub board | 1 | Holds the hub Teensy, the body IMU and the sync output; monitors the battery and the emergency stop | Ethernet, SPI to the IMU, sync output to 4 legs, battery and e-stop inputs |
-| Power distribution board | 1 | Pre-charge, motor contactor, fuses, DC-DC converters and current sensing | Battery input, 4 leg motor branches, logic branch, e-stop contactor control |
+| Carrier board, leg variant | 4 | Holds a leg Teensy; connects it to its three actuators, the network and the sync wire | Three CAN ports, Ethernet, sync input, logic power |
+| Carrier board, hub variant | 1 | Same board with the IMU, the sync drivers and the monitoring inputs fitted | Ethernet, SPI to the IMU, sync output to 4 legs, bus voltage and current, e-stop input |
+| Power panel | 1 | Fuses, motor contactor, regeneration clamp, DC-DC converters and current sensing, from off-the-shelf modules | Supply input, 4 leg motor branches, logic branch, e-stop contactor control |
 
-## 3. Leg carrier board
+## 3. Carrier board
 
-Each leg carrier board should provide:
+Every carrier board provides:
 
 - **A socket for the Teensy 4.1**, so that a failed board can be replaced without soldering.
-- **CAN transceivers** for the actuator bus; the Teensy 4.1 has three CAN controllers, and with classic-CAN actuators each leg should be split across two of them to keep the bus load acceptable (Trade Study page, section 4).
-- **An Ethernet jack with magnetics** for the Teensy's built-in Ethernet interface, which needs an external jack (Trade Study page, section 6.1).
-- **A differential receiver for the sync wire**, such as an RS-485 transceiver, followed by an input with hysteresis, so that motor noise cannot create a false edge (Trade Study page, section 8.6); its output goes to a timer input-capture pin.
+- **Three CAN transceivers**, one per actuator, because one actuator per CAN port keeps the actuator exchange within the 1 ms cycle (Trade Study page, section 4). Footprints are fitted on the hub variant but left empty.
+- **An Ethernet jack with magnetics** for the Teensy's built-in Ethernet interface, which needs an external jack.
+- **A sync interface**: on the leg variant, a differential receiver such as an RS-485 transceiver, followed by an input with hysteresis into a timer input-capture pin; on the hub variant, a differential driver for each leg's twisted pair (Trade Study page, section 8.5).
 - **A protected power input**: fuse, reverse-polarity protection and transient-voltage suppression, followed by local regulation for the transceivers.
-- **A foot-sensor input** with an anti-aliasing filter ahead of the analog-to-digital converter (section 6; Signal Processing page, section 2).
-- **An optional leg IMU**, for which the leg state packet already has fields (Trade Study page, section 8.2).
-- **Debugging features** as listed in section 8.
+- **On the hub variant only:** the body IMU (TDK ICM-42688-P on SPI) mounted rigidly near the body's center of mass, inputs for the motor-bus voltage and current, and an emergency-stop input that reports the contactor state.
+- **Debugging features** as listed in section 7.
 
-## 4. Hub board
+## 4. Power panel
 
-The hub board should provide:
+The power panel implements Fig. 1 of the Power System page from off-the-shelf parts on a mounting plate: a main fuse, the regeneration clamp and brake resistor, the motor contactor opened by the emergency stop, a fuse on each leg's motor branch and on the logic branch, DC-DC converters for the Teensy boards, switch and computer, and current sensing on the motor bus with a voltage divider to the hub. A custom power distribution board, with pre-charge for battery operation, can replace it later.
 
-- **A Teensy 4.1 and Ethernet jack**, as on the leg boards.
-- **The body IMU** (TDK ICM-42688-P on SPI), mounted rigidly near the body's center of mass (Trade Study page, section 6.2).
-- **A sync output driver**: the hub's timer output drives a differential transmitter for each leg's twisted pair, and a copy of the output loops back into one of the hub's own input-capture pins so that the hub can confirm the pulse is being produced (Software Architecture page, section 5).
-- **Battery monitoring inputs** for bus voltage, current and battery temperature (Power System page, section 8).
-- **An emergency-stop input** that reports the contactor state to software (Safety page, section 4).
-- **Status indicators**, such as LEDs for power, network, sync and fault.
+## 5. Contact detection
 
-## 5. Power distribution board
+The gait switches between swing and stance on contact, so each leg must know when its foot touches the ground. For the first milestone, contact is estimated on the leg microcontroller from joint torque and position, which needs no extra hardware. On the Solo robot, a dedicated 10 g foot sensor triggered at 3 N within 3 ms, whereas detection from motor current needed about 31 ms to avoid false detections [1]. That delay is acceptable for a slow trot with a fixed gait timing; a dedicated foot sensor is added later if faster gaits or the state estimator need it, and the foot design leaves room for one (Mechanical Design page, section 5).
 
-The power distribution board implements the architecture in Fig. 1 of the Power System page:
+## 6. Electrical noise, grounding and connectors
 
-- Main fuse, pre-charge resistor and switch, and the motor contactor opened by the emergency stop (Power System page, section 6).
-- A fuse on each leg's motor branch and on the logic branch.
-- DC-DC converters for the Teensy boards, network switch, computer and sensors.
-- Current sensing on the motor bus and the logic branch, and a bus-voltage output to the hub.
-- Connection points for a brake resistor or regeneration clamp (Power System page, section 5).
+The actuators' drivers switch high currents tens of thousands of times per second, and this switching couples noise into nearby signal wires. The following practices are applied:
 
-## 6. Foot-contact sensing
-
-Knowing when each foot touches the ground is central to legged control: the gait switches between swing and stance on contact, and the state estimator uses stance feet as stationary reference points (Simulation and State Estimation page, section 5). Contact can be inferred from the motor currents, since a foot that meets the ground loads its joints, or measured directly with a sensor in the foot. Inference needs no extra hardware but must use a high threshold to avoid false detections, which delays it. On the Solo robot, a dedicated 10 g foot sensor triggered reliably at 3 N within 3 ms of contact over a 270° range, whereas detection from motor current needed about 31 ms [1]. Table II compares these approaches.
-
-A dedicated foot sensor should be fitted, with the motor-current estimate kept as a cross-check, because the faster detection helps both the gait and the estimator; the cost is a sensor and its wiring in each foot, which has not been priced. Motor-current inference alone is the runner-up, adequate for slow gaits and early testing.
-
-**TABLE II: Foot-contact sensing approaches**
-
-| Approach | Cost | Detection delay | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- |
-| Dedicated sensor in the foot | Not priced | About 3 ms at 3 N [1] | Fast and reliable; 270° sensing range on the Solo design [1] | Wiring through the leg; the foot wears and must be replaceable | ●●● |
-| Inference from motor current | $0 | About 31 ms [1] | No extra hardware | Slow; a lower threshold causes false detections [1] | ●●○ |
-| Sensor with a current-based cross-check | Same as the sensor | About 3 ms | Detects a failed sensor; best overall reliability | Most software and wiring | ●●● |
-
-## 7. Electrical noise, grounding and connectors
-
-The actuators' drivers switch high currents tens of thousands of times per second, and this switching couples noise into nearby signal wires. The following practices should be applied:
-
-- Twisted pairs and differential signaling for CAN, the sync wire and any long sensor run (Trade Study page, section 8.6).
+- Twisted pairs and differential signaling for CAN and the sync wire.
 - A planned grounding scheme in which motor return currents do not flow through signal grounds.
 - Motor power cables routed away from signal cables and crossing them at right angles where they must cross.
-- Locking connectors with strain relief everywhere; latching Ethernet cables, as recommended on the Trade Study page, section 8.4.
+- Locking connectors with strain relief everywhere, and latching Ethernet cables.
+- An analog low-pass filter ahead of any analog-to-digital converter input, so that noise above half the sample rate does not fold into the measurement.
 
-## 8. Design for debugging
+## 7. Design for debugging
 
-Boards should be built to make faults visible:
-
-- Test points on every power rail and on the sync, CAN and foot-sensor signals.
-- A spare GPIO pin brought to a test point on every board for timing measurements with an oscilloscope (Trade Study page, section 8.5).
+- Test points on every power rail and on the sync and CAN signals.
+- A spare GPIO pin brought to a test point on every board, for timing measurements with an oscilloscope (Trade Study page, section 8.4).
 - Access to the UART on pins 0 and 1, which carries Zephyr's console and log output (Development Environment page, section 3).
-- A Teensy program button that remains reachable on the assembled robot, or a remote button wired in parallel, since the button must be pressed before each flash (Development Environment page, section 3).
-- Labeled connectors and status LEDs.
+- A Teensy program button that remains reachable on the assembled robot, or a remote button wired in parallel, since the button must be pressed before each flash.
+- Labeled connectors and status LEDs for power, network, sync and fault.
 
-## 9. Open decisions and next steps
+## 8. Sources
 
-- [ ] Choose the CAN transceivers, differential sync transceivers, Ethernet jacks and connectors.
-- [ ] Decide whether each leg carries its own IMU.
-- [ ] Choose or design the foot-contact sensor and its connector.
-- [ ] Draw the schematics for the three boards and review them against this page.
-- [ ] Define the grounding scheme and cable routes with the Mechanical Design page.
-
-## 10. Sources
-
-Numbers in square brackets on this page refer to the sources below, numbered in order of first citation. Each address is written out in full so that it opens from any Markdown viewer. Sources were checked on October 31, 2026.
+Numbers in square brackets on this page refer to the sources below, numbered in order of first citation. Sources were checked on November 1, 2026.
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
-| 1 | An open torque-controlled modular robot architecture for legged locomotion research (arXiv) | Solo electronics; foot sensor triggers at 3 N within 3 ms versus about 31 ms from motor current; belt chosen over spur gears; cable routing limits joints to about three turns; motor-side encoders; tethered power | https://arxiv.org/pdf/1910.00093 |
+| 1 | An open torque-controlled modular robot architecture for legged locomotion research (arXiv) | 10 g foot sensor triggers at 3 N within 3 ms; about 31 ms from motor current | https://arxiv.org/pdf/1910.00093 |
