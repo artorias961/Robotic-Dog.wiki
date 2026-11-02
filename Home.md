@@ -13,6 +13,7 @@ Robotic-Dog is a quadruped robot whose software is written in plain C++, without
 
 | Page | What it covers |
 | --- | --- |
+| [00 ‐ To-Do](00-%E2%80%90-To-Do) | Every action item from the other pages, by phase, and the questions still to be thought out |
 | [01 ‐ Trade Study](01-%E2%80%90-Trade-Study) | Component comparisons, recommendations, costs and the hardware budget |
 | [02 ‐ Development Environment](02-%E2%80%90-Development-Environment) | VS Code, CMake, compilers, C++ standards and Zephyr firmware tools on Linux and Windows |
 | [03 ‐ Requirements](03-%E2%80%90-Requirements) | Mission, performance, physical, control, sensing, power, safety, software and cost requirements |
