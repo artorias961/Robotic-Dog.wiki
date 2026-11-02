@@ -1,7 +1,5 @@
-**Robotic-Dog wiki**
-
 - [Home](Home)
-- [00 ‐ To-Do](00-%E2%80%90-To-Do)
+- [00 ‐ Plan and Status](00-%E2%80%90-Plan-and-Status)
 - [01 ‐ Trade Study](01-%E2%80%90-Trade-Study)
 - [02 ‐ Development Environment](02-%E2%80%90-Development-Environment)
 - [03 ‐ Requirements](03-%E2%80%90-Requirements)
@@ -9,8 +7,6 @@
 - [05 ‐ Power System](05-%E2%80%90-Power-System)
 - [06 ‐ Safety](06-%E2%80%90-Safety)
 - [07 ‐ Electronics and Custom Circuits](07-%E2%80%90-Electronics-and-Custom-Circuits)
-- [08 ‐ Signal Processing](08-%E2%80%90-Signal-Processing)
-- [09 ‐ Software Architecture](09-%E2%80%90-Software-Architecture)
-- [10 ‐ Simulation and State Estimation](10-%E2%80%90-Simulation-and-State-Estimation)
-- [11 ‐ Test Plan](11-%E2%80%90-Test-Plan)
-- [12 ‐ Project Management](12-%E2%80%90-Project-Management)
+- [08 ‐ Software Architecture](08-%E2%80%90-Software-Architecture)
+- [09 ‐ Simulation and State Estimation](09-%E2%80%90-Simulation-and-State-Estimation)
+- [10 ‐ Test Plan](10-%E2%80%90-Test-Plan)
