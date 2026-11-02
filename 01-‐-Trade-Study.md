@@ -1,137 +1,102 @@
 # Trade Study: Hardware and Software for a Quadruped Robot
 
-This study evaluates actuators, microcontrollers, real-time software, communication and timing, the central computer and perception sensors for a quadruped robot whose software is written in plain C++ without ROS. The development environment that builds this software is described on the companion Development Environment page.
+This study selects the actuators, microcontrollers, real-time software, central computer, communication links and time synchronization for the first milestone of the quadruped robot: standing, walking statically and trotting indoors on a gantry, with power and commands carried by a tether (Plan and Status page, section 1). Each choice is compared with its main alternatives and the reasons they were rejected. The development environment is described on the Development Environment page.
 
-**As of:** October 31, 2026
+**As of:** November 1, 2026
 
-**Prices:** USD, list or typical US retail, excluding shipping and sales tax. Memory shortages raised many board prices sharply in 2026; for example, LattePanda boards more than doubled and the Raspberry Pi 5 8 GB rose from $80 at launch to $180, so prices should be confirmed before purchase. Prices quoted in other currencies are converted at €1 = $1.117 [1], £1 = $1.34 [2] and A$1 = $0.7029 [3], with the original amount in parentheses.
+**Prices:** USD, list or typical US retail, excluding shipping and sales tax, checked October 29 to November 1, 2026. Memory shortages raised many board prices sharply in 2026, so prices should be confirmed before purchase. The one price in euros is converted at €1 = $1.117 [1].
 
-**Ratings:** ●●● strong · ●●○ adequate · ●○○ weak · ✗ not recommended, judged for this quadruped application as defined in section 2.
+**Ratings:** ●●● strong · ●●○ adequate · ●○○ weak · ✗ not recommended, judged for this quadruped as defined in section 2.
+
+**Scope:** perception sensors (depth camera and lidar), localization and battery operation are outside the first milestone. Section 9 records the earlier choices so that the work can resume later; the full October 31 comparison remains in the wiki history.
 
 ## Contents
 
 1. [Summary](#1-summary)
 2. [Evaluation method](#2-evaluation-method)
 3. [System architecture](#3-system-architecture)
-4. [Timing requirements](#4-timing-requirements)
-5. [Actuators and motor drivers](#5-actuators-and-motor-drivers)
-    - [5.1 Integrated actuators](#51-integrated-actuators)
-    - [5.2 Standalone drivers (for custom motor and gearbox designs)](#52-standalone-drivers-for-custom-motor-and-gearbox-designs)
+4. [Timing requirements and the actuator bus](#4-timing-requirements-and-the-actuator-bus)
+5. [Actuators](#5-actuators)
 6. [Microcontrollers and RTOS](#6-microcontrollers-and-rtos)
     - [6.1 Microcontroller boards](#61-microcontroller-boards)
     - [6.2 Body IMU](#62-body-imu)
     - [6.3 RTOS for the microcontrollers](#63-rtos-for-the-microcontrollers)
 7. [Central computer and real-time software](#7-central-computer-and-real-time-software)
-    - [7.1 Central computer boards](#71-central-computer-boards)
-    - [7.2 Real-time operating system options](#72-real-time-operating-system-options)
+    - [7.1 Central computer](#71-central-computer)
+    - [7.2 Real-time operating system](#72-real-time-operating-system)
     - [7.3 Framework-free C++ building blocks](#73-framework-free-c-building-blocks)
-    - [7.4 Messaging between processes, without ROS](#74-messaging-between-processes-without-ros)
-    - [7.5 C++ libraries for custom algorithms](#75-c-libraries-for-custom-algorithms)
-    - [7.6 Performance add-ons and portability](#76-performance-add-ons-and-portability)
+    - [7.4 C++ libraries](#74-c-libraries)
 8. [Communication and time sync](#8-communication-and-time-sync)
     - [8.1 What each board computes](#81-what-each-board-computes)
     - [8.2 Packets](#82-packets)
     - [8.3 Link options](#83-link-options)
-    - [8.4 Advantages and disadvantages of each link](#84-advantages-and-disadvantages-of-each-link)
-    - [8.5 Latency budget](#85-latency-budget)
-    - [8.6 Time synchronization](#86-time-synchronization)
-    - [8.7 Timing hardware in the microcontrollers](#87-timing-hardware-in-the-microcontrollers)
-    - [8.8 Required timing resolution](#88-required-timing-resolution)
-    - [8.9 Keeping ML and DSP off the control path](#89-keeping-ml-and-dsp-off-the-control-path)
-9. [Perception sensors](#9-perception-sensors)
-    - [9.1 Depth cameras](#91-depth-cameras)
-    - [9.2 Lidar operating principles and types](#92-lidar-operating-principles-and-types)
-    - [9.3 Lidar requirements for localization and mapping](#93-lidar-requirements-for-localization-and-mapping)
-    - [9.4 Lidar products](#94-lidar-products)
-    - [9.5 Lidar data rates and resolution](#95-lidar-data-rates-and-resolution)
-    - [9.6 Lidar localization and mapping software](#96-lidar-localization-and-mapping-software)
-10. [Hardware builds and budget](#10-hardware-builds-and-budget)
+    - [8.4 Latency budget](#84-latency-budget)
+    - [8.5 Time synchronization](#85-time-synchronization)
+9. [Perception sensors (deferred)](#9-perception-sensors-deferred)
+10. [Bill of materials](#10-bill-of-materials)
 11. [Sources](#11-sources)
-    - [11.1 Prices and exchange rates](#111-prices-and-exchange-rates)
-    - [11.2 Actuators and motor drivers](#112-actuators-and-motor-drivers)
-    - [11.3 Microcontrollers and IMUs](#113-microcontrollers-and-imus)
-    - [11.4 Microcontroller RTOS](#114-microcontroller-rtos)
-    - [11.5 Central computers](#115-central-computers)
-    - [11.6 Real-time software and libraries](#116-real-time-software-and-libraries)
-    - [11.7 Communication links](#117-communication-links)
-    - [11.8 Time synchronization](#118-time-synchronization)
-    - [11.9 Depth cameras](#119-depth-cameras)
-    - [11.10 Lidars](#1110-lidars)
-    - [11.11 Software licensing](#1111-software-licensing)
 
 ---
 
 ## 1. Summary
 
-The proposed architecture uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, a central computer running real-time Linux with plain C++, a depth camera on the nose and a 3D lidar on the back. All five Teensy boards communicate with the computer over 100 Mbit/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. The fastest loops run in the motor drivers and microcontrollers; balance, gait and perception run on the computer. The leg and hub firmware runs on the Zephyr real-time operating system and is written in C++23, and the computer code is written in C++20. All code is built with CMake and Ninja from a single repository in Visual Studio Code (VS Code), on Linux with the GCC compiler or on Windows with the Microsoft Visual C++ compiler (MSVC).
+The robot uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, and a central computer running real-time Linux with plain C++. All five Teensy boards communicate with the computer over 100 Mb/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. Each leg drives its three actuators over classic CAN, one actuator per CAN port, because the actuator bus, not Ethernet, is the tightest part of the 1 kHz cycle (section 4). The firmware runs on the Zephyr real-time operating system (RTOS) and is written in C++23; the computer code is written in C++20.
 
-Table I lists the recommended component for each layer of the robot, its cost and its runner-up, which is the option to adopt if the primary choice becomes unavailable or too expensive. Each choice results from the comparisons in sections 4–9 and on the Development Environment page, where every option is rated on performance, timing determinism, software support and cost.
+Table I lists the selected component for each layer, its cost and its runner-up, which is the option to adopt if the primary choice becomes unavailable or too expensive.
 
-**TABLE I: Recommended components, costs and runners-up**
+**TABLE I: Selected components, costs and runners-up**
 
-| Layer | Recommended | Cost | Runner-up |
+| Layer | Selected | Cost | Runner-up |
 | --- | --- | --- | --- |
-| Actuators (×12) | SteadyWin GIM8108-8 with CAN driver | ~$214 each, ~$2,568 for 12 | Unitree GO-M8010-6 ($369 each) |
-| Leg and hub MCUs (×5) | Teensy 4.1 | $31.50 each, $157.50 for 5 | STM32 Nucleo-H753ZI ($27.59; Ethernet and an on-board debugger) |
-| MCU software | Zephyr RTOS 4.5, firmware in C++23 | $0 | FreeRTOS |
-| Link to the computer | 100 Mbit Ethernet with UDP through an 8-port gigabit switch | $44.49 (5 jack kits $19.50 + switch $24.99) | Full-duplex RS-485 through the hub (~$25–50 in parts) |
+| Actuators (×12) | SteadyWin GIM8108-8 with GDS68 CAN driver | $229.99 each regular, $213.99 on sale; $2,759.88 for 12 at the regular price | Unitree GO-M8010-6 ($369 each, backordered) |
+| Leg and hub MCUs (×5) | Teensy 4.1 | $31.50 each, $157.50 for 5 | STM32 Nucleo-H753ZI ($27.59) |
+| Actuator bus | Classic CAN at 1 Mb/s, one actuator per Teensy CAN port | $3.95 per transceiver, 12 needed | Two actuators on one port with joint commands at 500 Hz |
+| MCU software | Zephyr RTOS 4.5, firmware in C++23 | $0 | Bare-metal Teensyduino core |
+| Link to the computer | 100 Mb/s Ethernet with UDP through an 8-port gigabit switch | $44.49 | Full-duplex RS-485 through the hub |
 | Time sync | 1 kHz sync wire from the hub to each leg | ~$0 | PTP (IEEE 1588) over the same Ethernet |
 | Body IMU | TDK ICM-42688-P on SPI | $88 breakout | Bosch BMI088 ($51) |
-| Central computer | NVIDIA Jetson Orin Nano Super | $399 | Raspberry Pi 5 8 GB ($180) |
-| Computer software | Ubuntu with PREEMPT_RT, plain C++20 | $0 | Xenomai 4 |
-| Depth camera | RealSense D435i | $351 | Orbbec Gemini 335 ($264) |
-| Lidar | Unitree L2 (3D, built-in IMU) | $419 | Livox Mid-360 ($979) |
-| Development environment | VS Code with CMake Tools and clangd, on Linux or Windows | $0 | CLion with the same CMake presets |
-| Build system and compilers | CMake presets with Ninja; GCC on Linux and MSVC on Windows for the computer, Zephyr SDK for the firmware | $0 (MSVC under Visual Studio Community terms) | Meson |
-| Language standard | C++23 for the firmware; C++20 for the computer and shared code | $0 | C++20 for both |
+| Central computer | NVIDIA Jetson Orin Nano Super, or an x86 laptop on the tether for the first milestone | $399 (laptop: existing) | Raspberry Pi 5 8 GB ($180) |
+| Computer software | PREEMPT_RT Linux and plain C++20 | $0 | Xenomai 4 |
+| Development environment | VS Code, CMake presets, Ninja, GCC, Zephyr SDK (Development Environment page) | $0 | CLion with the same presets |
 
-Hardware totals (Table XXVI): **$1,266.13** budget, **$4,026.98** recommended, **≈$7,053.11** premium.
+Listed hardware for the first milestone: **$3,496.27** with the Jetson (Table XV), before the frame, boards, power parts and test fixtures.
 
 ---
 
 ## 2. Evaluation method
 
-This study evaluates each candidate against five criteria, chosen for a research quadruped built by a small team with custom C++ software and no robotics framework:
+Each candidate is judged on five criteria, chosen for a research quadruped built by a small team with custom C++ software and no robotics framework:
 
-1. **Performance:** the measurable capability that matters for the component's role, such as peak torque, core speed, link latency, sensing range or point rate.
-2. **Timing determinism:** whether the component meets its rate and jitter budget from Table II, including bus load and worst-case latency.
-3. **Integration and software support:** the availability of C++ interfaces, drivers, documentation and an active community, and compatibility with plain C++, PREEMPT_RT Linux and CMake without ROS, and the ability to build in VS Code on both Linux and Windows.
-4. **Cost:** the unit price in USD and the total for the quantity required, such as 12 actuators or 5 microcontrollers.
-5. **Availability and risk:** stock status, supplier continuity, license terms and technical maturity.
+1. **Performance:** the capability that matters for the component's role, such as peak torque, core speed or link latency.
+2. **Timing determinism:** whether the component meets its rate and jitter budget in Table II.
+3. **Integration and software support:** C++ interfaces, drivers, documentation and community, and compatibility with PREEMPT_RT Linux, Zephyr and CMake without ROS.
+4. **Cost:** the unit price and the total for the quantity required.
+5. **Availability and risk:** stock status, supplier continuity, license terms and maturity.
 
-The criteria are weighed qualitatively for each component class, and the background paragraph of each subsection states which criteria dominate; for example, back-drivability and torque per dollar dominate for actuators, and worst-case latency dominates for links. Each candidate then receives one overall rating:
-
-- **●●● strong:** meets every requirement with margin; a recommended or equally suitable option.
-- **●●○ adequate:** meets the requirements with a limitation that is acceptable in some configurations.
-- **●○○ weak:** usable only with significant compromises or in a secondary role.
-- **✗ not recommended:** fails at least one requirement for this robot.
-
-A rating with a qualifier, such as "●●○ with Jetson", applies only under the stated condition. Prices are list or typical US retail prices checked on October 29–31, 2026, excluding shipping and tax, and amounts in other currencies are converted at the rates given in the Prices note above. Specifications come from manufacturer data sheets and retailer listings, cited by number in square brackets. Software latency figures are engineering estimates and are labeled as such; wire times and bus loads are calculated.
+The criteria are weighed qualitatively, and the paragraph above each table states which dominate. A rating with a qualifier, such as "●●○ fallback", applies only under the stated condition. Specifications come from manufacturer data sheets and retailer listings, cited by number in square brackets. Software latency figures are engineering estimates and are labeled as such; wire times and bus loads are calculated.
 
 ---
 
 ## 3. System architecture
 
-A legged robot is controlled by a hierarchy of feedback loops. Fast inner loops regulate motor current and joint position from local measurements, while slower outer loops plan body motion from the state of the whole robot and from perception. Placing each loop on the processor closest to its sensors and actuators keeps the fast loops short and deterministic, and lets the slow loops use a more powerful but less predictable computer. Fig. 1 shows this hierarchy for the proposed design, with the update rate of each layer and the link that connects it to the next.
+A legged robot is controlled by a hierarchy of feedback loops. Fast inner loops regulate motor current and joint position from local measurements, while slower outer loops plan body motion from the state of the whole robot. Placing each loop on the processor closest to its sensors and actuators keeps the fast loops short and deterministic. Fig. 1 shows this hierarchy for the first milestone, with the update rate of each layer and the link that connects it to the next.
 
 ```mermaid
 flowchart TB
-    CAM["Depth camera<br/>30–90 Hz frames · USB 3"]
-    LID["3D lidar<br/>10–20 Hz scans · Ethernet"]
-    PC["Central computer<br/>Real-time Linux + C++<br/>Estimator + balance<br/>0.5–1 kHz<br/>Gait 30–200 Hz<br/>SLAM + planning 1–20 Hz"]
+    OP["Operator<br/>gamepad · telemetry"]
+    PC["Central computer<br/>Real-time Linux + C++<br/>Estimator + balance 0.5–1 kHz<br/>Gait 50–200 Hz"]
     SW["Gigabit Ethernet switch<br/>8 ports"]
-    HUB["Hub MCU · Teensy 4.1<br/>IMU 1–4 kHz<br/>Battery · e-stop<br/>Sync pulse 1 kHz"]
-    L1["Leg 1 MCU · Teensy 4.1<br/>Joint control 1–2 kHz"]
-    L2["Leg 2 MCU · Teensy 4.1<br/>Joint control 1–2 kHz"]
-    L3["Leg 3 MCU · Teensy 4.1<br/>Joint control 1–2 kHz"]
-    L4["Leg 4 MCU · Teensy 4.1<br/>Joint control 1–2 kHz"]
-    A1["3 actuators<br/>Current loop 10–40 kHz"]
-    A2["3 actuators<br/>Current loop 10–40 kHz"]
-    A3["3 actuators<br/>Current loop 10–40 kHz"]
-    A4["3 actuators<br/>Current loop 10–40 kHz"]
-    CAM -->|USB 3| PC
-    LID -->|UDP| SW
-    PC <-->|"1 Gbit"| SW
+    HUB["Hub MCU · Teensy 4.1<br/>IMU 1–4 kHz<br/>Bus voltage · e-stop<br/>Sync pulse 1 kHz"]
+    L1["Leg 1 MCU · Teensy 4.1<br/>Joint control 1 kHz"]
+    L2["Leg 2 MCU · Teensy 4.1<br/>Joint control 1 kHz"]
+    L3["Leg 3 MCU · Teensy 4.1<br/>Joint control 1 kHz"]
+    L4["Leg 4 MCU · Teensy 4.1<br/>Joint control 1 kHz"]
+    A1["3 actuators<br/>one per CAN port"]
+    A2["3 actuators<br/>one per CAN port"]
+    A3["3 actuators<br/>one per CAN port"]
+    A4["3 actuators<br/>one per CAN port"]
+    OP -->|Wi-Fi or tether| PC
+    PC <-->|"1 Gb/s"| SW
     SW <-->|"UDP · 1 kHz"| HUB
     SW <-->|"UDP · 1 kHz"| L1
     SW <-->|"UDP · 1 kHz"| L2
@@ -141,103 +106,63 @@ flowchart TB
     HUB -.-> L2
     HUB -.-> L3
     HUB -.-> L4
-    L1 <-->|"CAN, RS-485 or UART"| A1
-    L2 <-->|"CAN, RS-485 or UART"| A2
-    L3 <-->|"CAN, RS-485 or UART"| A3
-    L4 <-->|"CAN, RS-485 or UART"| A4
+    L1 <-->|"CAN × 3"| A1
+    L2 <-->|"CAN × 3"| A2
+    L3 <-->|"CAN × 3"| A3
+    L4 <-->|"CAN × 3"| A4
 ```
 
-**Fig. 1:** System architecture of the proposed quadruped. Solid arrows are data links labeled with their bus and rate; dotted arrows are the 1 kHz sync wire.
-
-Each layer closes its own loop at the rate shown, so a slower layer never delays a faster one below it.
+**Fig. 1.** System architecture for the first milestone. Solid arrows are data links labeled with their bus and rate; dotted arrows are the 1 kHz sync wire.
 
 - **Actuators** contain their own field-oriented-control (FOC) driver, which closes the current loop.
-- **Leg MCUs** run joint impedance control, read foot contact, and exchange one small UDP packet with the computer every millisecond. The actuator bus depends on the actuator selected; the Teensy 4.1 provides 3 CAN ports (one CAN-FD) and 8 UARTs, so it supports any of them.
-- **The hub** reads the IMU, battery and e-stop, and drives the 1 kHz sync wire that defines when every leg samples. It serves as the dedicated communication and timing node.
-- **The switch** connects the five Teensy boards, the lidar and the computer. Section 8 compares this topology with RS-485, CAN, USB and EtherCAT.
-- **The central computer** runs state estimation, balance and gait, plus perception and planning.
+- **Leg MCUs** run joint impedance control, enforce limits and exchange one small UDP packet with the computer every millisecond.
+- **The hub** reads the IMU, the motor-bus voltage and the e-stop state, and drives the sync wire that defines when every leg samples.
+- **The switch** connects the five Teensy boards and the computer, leaving two ports for a laptop and a later lidar.
+- **The central computer** runs state estimation, balance and gait.
 
 ---
 
-## 4. Timing requirements
+## 4. Timing requirements and the actuator bus
 
-A control loop is a periodic computation that reads sensors, computes a command and applies it, repeated at a fixed rate. Two timing properties determine where each loop can run: its rate, the number of iterations per second, and its jitter, the variation in the instant at which each iteration starts or completes. Jitter acts as a random time delay inside the loop and degrades stability, so faster and stiffer loops tolerate less of it; a common rule of thumb keeps jitter below about 5% of the period. The tighter the jitter budget, the closer to the hardware a loop must run. Budgets below about 10 µs require a timer interrupt or a motor driver; 10–100 µs suits an RTOS task or a tuned real-time Linux thread; millisecond budgets are met by ordinary Linux threads. Table II lists each function of the robot with its typical rate, its jitter budget and the processor assigned to it.
+A control loop reads sensors, computes a command and applies it at a fixed rate. Its jitter, the variation in the instant at which each iteration runs, acts as a random delay inside the loop; a common rule of thumb keeps jitter below about 5% of the period. Budgets below about 10 µs require a timer interrupt or a motor driver, 10–100 µs suit an RTOS task or a tuned real-time Linux thread, and millisecond budgets are met by ordinary threads. Table II lists the functions of the first milestone.
 
 **TABLE II: Timing requirements by function**
 
 | Function | Typical rate | Jitter budget | Runs on |
 | --- | --- | --- | --- |
 | Motor current loop (FOC) | 10–40 kHz | < 1 µs | Actuator driver |
-| Motor velocity / position loop | 1–10 kHz | < 10 µs | Actuator driver or leg MCU interrupt |
-| Encoder and foot-force sampling (ADC) | 1–10 kHz | < 10 µs | Leg MCU, timer-triggered DMA |
-| Sync pulse | 1 kHz | < 100 ns | Hub timer output → leg timer input capture |
-| Joint impedance control | 1–2 kHz | < 50 µs | Leg MCU, highest-priority task |
+| Sync pulse | 1 kHz | < 1 µs skew between legs | Hub timer output → leg timer input capture |
+| Joint impedance control | 1 kHz | < 50 µs | Leg MCU, highest-priority task |
 | Actuator bus exchange | 1 kHz | < 50 µs | Leg MCU ↔ its 3 actuators |
 | Leg ↔ computer packets | 1 kHz | < 50 µs | Ethernet UDP (section 8) |
 | IMU sampling | 1–4 kHz | < 10 µs timestamp | Hub MCU, SPI + DMA |
-| State estimator (EKF or complementary filter) | 500 Hz–1 kHz | < 100 µs | Computer real-time thread, or hub |
-| Balance / whole-body controller | 500 Hz–1 kHz | < 100 µs | Computer real-time thread |
-| Model predictive control (gait) | 30–200 Hz | < 1 ms | Computer |
-| Footstep / gait planning | 10–100 Hz | a few ms | Computer |
-| Depth camera frames | 30–90 Hz | 1–5 ms | Computer |
-| Lidar scans | 10–20 Hz | 1–5 ms | Computer |
-| SLAM / mapping | 5–20 Hz | tens of ms | Computer |
-| Path planning | 1–10 Hz | tens of ms | Computer |
-| Teleop and telemetry | 10–50 Hz | best effort | Computer, Wi-Fi |
-| Battery and thermal monitoring | 1–10 Hz | best effort | Hub MCU |
+| State estimator | 500 Hz–1 kHz | < 100 µs | Computer real-time thread |
+| Balance controller | 500 Hz–1 kHz | < 100 µs | Computer real-time thread |
+| Gait (static walk, heuristic trot) | 50–200 Hz | < 1 ms | Computer |
+| Teleoperation and telemetry | 10–50 Hz | best effort | Computer |
+| Bus voltage and temperature monitoring | 1–10 Hz | best effort | Hub MCU |
 
-**DSP workloads** handled by the same processors:
-
-- Audio (voice commands, sound localization): 16–48 kHz sampling in 1–10 ms blocks over I2S with DMA. Zephyr provides an I2S driver for the Teensy (section 6.3); PJRC's mature Teensy audio library is available only with the Teensyduino core.
-- Vibration and contact detection: FFTs or filters on IMU or motor current at 1–4 kHz.
-- Encoder filtering and velocity estimation: per sample, inside the control interrupt.
-- On the Cortex-M7, CMSIS-DSP with single-precision `float` keeps the computation on the hardware FPU.
-
-**Bus budget check:** 3 joints × 2 frames (command + feedback) × 1 kHz = 6,000 frames/s per leg. An eight-byte classic CAN frame is 111–135 bits long depending on stuff bits, so a 1 Mbit/s bus carries about 7,400–9,000 of them per second and would run at about 67–81% load. CAN-FD, with a faster data phase and 64-byte frames, leaves comfortable headroom. With classic-CAN actuators, each leg should be split across two of the Teensy's three CAN ports, or joint commands reduced to 500 Hz.
+**Actuator bus check.** Each joint needs a command frame and a reply frame every cycle. An eight-byte classic CAN frame at 1 Mb/s is 111–135 bits long, including stuff bits and the interframe space, so one frame takes 111–135 µs (calculated). Three actuators on one bus need 6,000 frames/s, a 67–81% load, and 0.67–0.81 ms of every 1 ms cycle. The Teensy 4.1 has three CAN controllers and the Ethernet does not use them, so one actuator per port cuts the exchange to 0.22–0.27 ms at a 22–27% load; this is the selected arrangement. The GIM8108-8 protocol has not been published (section 5), so the frame size is an assumption to be confirmed before the carrier board is drawn.
 
 ---
 
-## 5. Actuators and motor drivers
+## 5. Actuators
 
-Actuators are selected first because they determine the robot's size and usually dominate its cost. Because every controller in this project is custom, the actuator must include a built-in FOC driver that accepts torque, position and gain commands and reports position, velocity and torque. Hobby PWM servos provide no feedback and cannot perform torque control.
+Actuators are selected first because they set the robot's size and dominate its cost. Because every controller is custom, the actuator must include a field-oriented-control driver that accepts torque, position and gain commands and reports position, velocity and torque. A low gear ratio keeps the joint back-drivable, so the leg absorbs impacts and contact forces can be estimated from motor current. The ratings weigh torque per dollar against back-drivability.
 
-### 5.1 Integrated actuators
-
-An integrated actuator, often called a quasi-direct-drive actuator in legged robotics, combines a brushless motor, a low-ratio planetary gearbox, a position encoder and a motor driver in one housing. The driver runs field-oriented control (FOC), a method that regulates the motor's phase currents, and therefore its torque, tens of thousands of times per second. A low gear ratio keeps the joint back-drivable: external forces can turn the motor, so the leg absorbs ground impacts compliantly and the controller can estimate contact forces from motor current. Higher ratios increase torque density but make the joint stiff and vulnerable to impact loads. The options in Table III differ in peak torque, mass, gear ratio, bus type and price, and the ratings weigh torque per dollar against back-drivability for a small-to-medium quadruped.
-
-The recommended actuator is the SteadyWin GIM8108-8 with its CAN driver, at about $214 per unit. At about $9.70 per newton-metre of peak torque, it is the least expensive back-drivable actuator evaluated (only the 36:1 AK45-36 and the feedback-less DS3225 hobby servo cost less per N·m), and its low 8:1 gear ratio keeps the legs back-drivable and tolerant of impacts. Seller listings disagree on driver-variant pricing (from $85 motor-only), so pricing should be confirmed before ordering. The Unitree GO-M8010-6 is the proven higher-cost alternative.
+The selected actuator is the SteadyWin GIM8108-8 with its GDS68 CAN driver: 22 N·m at stall, 7.5 N·m rated, 396 g and an 8:1 planetary gear [2]. At the regular price of $229.99 it costs about $10.45 per newton-meter of peak torque, the lowest of the back-drivable actuators evaluated [3]. Three facts must be settled before twelve are ordered. The seller lists its driver variants as sold out, with pre-orders shipped from China in 8–15 business days [3]. The GDS68 accepts 12–56 V [2], which sets the motor-bus voltage (Power System page, section 3). No CAN protocol document has been found; one user configures the motor with ODrive's odrivetool and an "MIT control" input mode [4], so the command format in section 8.2 is an assumption until the seller's manual is obtained. A dual-encoder option is sold [3]; whether it reports the absolute joint angle at power-up decides whether the robot needs a homing routine.
 
 **TABLE III: Integrated actuators**
 
 | Actuator | Cost each | Cost for 12 | Peak torque | Mass | Bus | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SteadyWin GIM8108-8 [4] + GDS68 driver | ~$214; from $85 motor-only [5] | ~$2,568 | 22 N·m stall, 7.5 N·m rated | 396 g with driver | CAN | Lowest cost per N·m of the back-drivable actuators (about $9.70); low 8:1 planetary ratio; 48 V supply; RS-485 on other driver variants | Driver-variant pricing differs between sellers; rated torque is about one third of the stall figure | ●●● |
-| Unitree GO-M8010-6 [6] | $369 (backordered) | $4,428 | 23.7 N·m [7] | ~530 g | RS-485, 4 Mbps | Proven in Unitree's own quadrupeds; absolute encoder and temperature sensor; 6.33:1 ratio keeps the joint back-drivable | About 1.7× the cost of the GIM8108-8; backordered; lower supply voltage (12–30 V) than the 48 V options | ●●● |
-| CubeMars AK70-10 [8] | $398.90–498.90 | $4,787–5,987 | 24.8 N·m | 621 g | CAN | Highest peak torque evaluated; integrated driver; MIT mode for impedance control | Heaviest CubeMars option; about twice the cost of the GIM8108-8 | ●●○ |
-| CubeMars AK80-9 V3.0 [8] | $479.90–579.90 | $5,759–6,959 | 22 N·m | 490 g | CAN | Lighter than the AK70-10 at similar torque; MIT mode | Most expensive CubeMars option | ●●○ |
-| CubeMars AK60-6 V3.0 [8] | $229.90–298.90 | $2,759–3,587 | 9 N·m | 380 g | CAN | Light; moderate cost; MIT mode | 9 N·m peak suits only a lighter robot | ●●○ |
-| CubeMars AK45-36 [8] | $149.90–185.90 | $1,799–2,231 | 24 N·m | 340 g | CAN | Lowest cost per N·m of all actuators evaluated (about $6.25); light | 36:1 gearing is hard to back-drive, so it absorbs impacts poorly and limits force estimation from motor current | ●○○ |
-| MyActuator RMD-X8 V3, 6:1 [9] | $425 | $5,100 | 6 N·m rated, ~3× overload | 660 g | CAN, 1 Mbps | Low 6:1 ratio; 48 V supply; ~3× overload capacity | Low rated torque; heaviest unit evaluated; about twice the cost of the GIM8108-8 | ●●○ |
-| Feetech STS3215 [10] | $49.22 incl. US tariffs (out of stock) | $590.64 | 30 kg·cm (2.9 N·m) at 12 V | — | Half-duplex serial, up to 1 Mbps | Lowest cost of the options with feedback; reports position, speed, load and temperature | 2.9 N·m limits it to desktop-scale robots; currently out of stock | ●●○ small robot |
-| Dynamixel XM430-W350-T [11] | ≈$295 (€264.50 ex VAT) | ≈$3,545 (€3,174) | 4.1 N·m at 12 V | 82 g | TTL multi-drop | Current-based control; very light | Highest cost per N·m evaluated (about $72); 4.1 N·m limits it to small robots | ●○○ |
-| DS3225 hobby servo [12] | $17.88 | $214.56 | ~25 kg·cm | — | PWM | Lowest unit cost | PWM only: no position or torque feedback and no torque control | ✗ |
+| SteadyWin GIM8108-8 + GDS68 [2] | $229.99 regular, $213.99 sale; from $85 motor-only [3] | $2,759.88 | 22 N·m stall, 7.5 N·m rated | 396 g with driver | CAN | Lowest cost per N·m of the back-drivable options; 8:1 ratio; 12–56 V; RS-485 on other driver variants | Protocol not published; driver variants sold out at the last check; rated torque about one third of stall | ●●● |
+| Unitree GO-M8010-6 [5] | $369 (backordered) | $4,428 | 23.7 N·m [6] | ~530 g | RS-485, 4 Mb/s | Proven in Unitree's quadrupeds; absolute encoder; temperature sensor | 1.6× the cost; backordered; 12–30 V supply | ●●● |
+| CubeMars AK70-10 [7] | $398.90–498.90 | $4,787–5,987 | 24.8 N·m | 621 g | CAN | Highest torque evaluated; "MIT mode" for impedance control | Heaviest CubeMars option; about 1.7× the cost | ●●○ |
+| CubeMars AK80-9 V3.0 [7] | $479.90–579.90 | $5,759–6,959 | 22 N·m | 490 g | CAN | Lighter than the AK70-10; "MIT mode" | About twice the cost | ●●○ |
+| MyActuator RMD-X8 V3, 6:1 [8] | $425 | $5,100 | 6 N·m rated, ~3× overload | 660 g | CAN, 1 Mb/s | Low ratio; 48 V supply | Low rated torque; heaviest unit | ●●○ |
 
-CubeMars price ranges depend on configuration. CubeMars AK actuators also offer an "MIT mode" that takes position, velocity, stiffness, damping and feed-forward torque in one CAN frame, which suits impedance control.
-
-### 5.2 Standalone drivers (for custom motor and gearbox designs)
-
-A standalone motor driver is the electronics of an integrated actuator sold separately: it runs FOC for a motor chosen by the designer and accepts position, velocity or torque commands over a bus. This route suits designs that need a specific motor, gearbox or form factor, at the cost of additional mechanical design work. The drivers in Table IV differ in supply voltage, continuous and peak current, bus type and the presence of an on-board encoder.
-
-Should a custom actuator be built, the mjbots moteus r4.11 is the recommended driver: it is the least expensive option at $59 on sale ($79 regular), and it adds an integrated absolute encoder and a 5 Mbps CAN-FD interface. The recommended design does not require a standalone driver, because the recommended actuators include their own.
-
-**TABLE IV: Standalone motor drivers**
-
-| Driver | Cost each | Cost for 12 | Supply and current | Bus | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| mjbots moteus r4.11 [13] | $59 (sale; $79 regular) | $708 | 10–44 V, 100 A peak phase, 22 A continuous with cooling | CAN-FD, 5 Mbps | Integrated absolute magnetic encoder; CAN-FD; very light (14.2 g); lowest cost | Requires a separately sourced motor, gearbox and housing; sale price may not persist | ●●● |
-| ODrive S1 [14] | $149 (sold out) | $1,788 | 12–48 V, 40 A continuous | CAN 2.0B, 1 Mbps (CAN-FD experimental) | On-board magnetic encoder; 40 A continuous; 48 V maximum supply | Classic CAN only (CAN-FD experimental); more than twice the moteus sale price; sold out | ●●○ |
-
-A custom actuator also requires a motor, a gearbox and a housing. This approach costs more time than money, and it is how open-source designs such as the MIT Mini Cheetah began.
+CubeMars "MIT mode" takes position, velocity, stiffness, damping and feed-forward torque in one CAN frame, which suits impedance control. Also considered and rejected: the CubeMars AK60-6 (too little torque for 12 kg), the AK45-36 (a 36:1 gear that back-drives poorly), hobby and serial-bus servos (Feetech, Dynamixel, PWM servos, all below 5 N·m), and standalone drivers such as the mjbots moteus and ODrive S1, which suit a custom actuator that this design does not need.
 
 ---
 
@@ -245,139 +170,98 @@ A custom actuator also requires a motor, a gearbox and a housing. This approach 
 
 ### 6.1 Microcontroller boards
 
-A microcontroller (MCU) is a single-chip computer that combines a processor, memory and peripherals such as timers, analog-to-digital converters and communication controllers, and runs one dedicated program with predictable timing. In this design, one MCU per leg samples the joint sensors, runs the joint impedance controller and exchanges data with the central computer every millisecond. The relevant criteria are processor speed and floating-point support for the control mathematics, the number of CAN and serial ports for the actuator bus, an Ethernet or fast serial link to the computer, and the availability of debugging tools. The candidates in Table V range from a $5 dual-core board (Raspberry Pi Pico 2) to a 1 GHz evaluation board (NXP i.MX RT1170) at about $183, and they differ most in core speed, CAN-FD support and on-board debugging.
+One microcontroller (MCU) per leg samples the joint data, runs the impedance controller, enforces limits and exchanges a packet with the computer every millisecond. The relevant criteria are processor speed and floating-point support, the number of CAN ports, an Ethernet link and debugging tools.
 
-The Teensy 4.1 is recommended for each of the four leg controllers and for the hub. Of the compact boards evaluated, it offers the highest single-core performance (a 600 MHz Arm Cortex-M7 with a double-precision FPU); only the much larger and costlier i.MX RT1170 evaluation board is faster. It also provides three CAN controllers, one of which supports CAN FD, and eight UARTs for RS-485 or serial-bus servos. Its 100 Mbit/s Ethernet PHY includes IEEE 1588 timestamping hardware [15] and requires an external RJ45 jack. A 480 Mbit/s USB interface serves programming and bench testing. At $31.50 per board, the five controllers cost $157.50, under 4% of the recommended build's hardware cost. The principal limitation is the absence of an on-board debug probe, so firmware is verified through serial logging, GPIO timing signals and an oscilloscope. SparkFun's production of Teensy boards since March 2025 reduces supply risk.
+The Teensy 4.1 is selected for the four legs and the hub. It has a 600 MHz Arm Cortex-M7 with a double-precision floating-point unit, three CAN controllers (one with CAN FD), eight UARTs and a 100 Mb/s Ethernet physical-layer chip (PHY) that needs an external jack [9]. Its Ethernet controller timestamps frames in hardware for IEEE 1588 [10]. The principal limitation is the lack of an on-board debug probe, so firmware is verified through serial logging, timing pins and an oscilloscope. SparkFun has been the sole manufacturer since March 2025 and lists the board at $31.50 [11], but one large reseller shows it as unavailable [12], so the five boards and a spare should be ordered early.
 
-**TABLE V: Microcontroller boards**
+**TABLE IV: Microcontroller boards**
 
-| Board | Cost | CPU | RAM / flash | CAN | Other I/O | On-board debugger | Advantages | Disadvantages | Rating for a leg |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Teensy 4.1 [16] | $31.50 without pins [17], $35.50 with pins [18] | Cortex-M7 600 MHz, 64- and 32-bit FPU | 1 MB / 8 MB, PSRAM option | 3 (1 is CAN-FD) | 100 Mbit Ethernet PHY, USB host, 8 UARTs, 3 SPI, 4 encoder timers, SD | No | Fastest core of the compact boards; CAN-FD plus two CAN 2.0 ports; Ethernet with IEEE 1588 timestamping; large library ecosystem | No on-board debugger; only one CAN-FD port; Ethernet requires an external jack | ●●● |
-| Teensy 4.0 [19] | $23.80 | Same chip | 1 MB / 2 MB | 3 (CAN-FD pins are bottom pads) | Smaller; no Ethernet or SD | No | Same processor at lower cost and smaller size | No Ethernet or SD; CAN-FD only on bottom pads; no on-board debugger | ●●● |
-| STM32 Nucleo-H753ZI [20] | $27.59 | Cortex-M7 480 MHz | 1 MB / 2 MB | 2 CAN-FD | Ethernet, USB | Yes (ST-LINK) | On-board debugger; two CAN-FD ports; Ethernet with PTP software available | Large board; slower core than the Teensy | ●●○ (large board) |
-| STM32 Nucleo-G474RE [21] | $21.40 | Cortex-M4F 170 MHz | 128 KB / 512 KB | 3 CAN-FD | Motor-control timers, fast ADCs; no Ethernet | Yes (ST-LINK) | Three CAN-FD ports; motor-control timers and fast ADCs; on-board debugger | No Ethernet; 170 MHz Cortex-M4F; 128 KB RAM | ●●○ (also good for DIY motor drivers) |
-| ESP32-S3-DevKitC-1 N8R8 [22] | $31.55 (clones from ~$12) | 2× Xtensa LX7 240 MHz | 512 KB + 8 MB PSRAM / 8 MB | 1 classic CAN, no FD | Wi-Fi, Bluetooth LE; FreeRTOS built in | Yes (USB JTAG) | Built-in Wi-Fi and Bluetooth LE; USB JTAG debugging; low-cost clones | Classic CAN only; Wi-Fi activity adds interrupt jitter; no Ethernet controller | ●○○ for legs, ●●○ for wireless telemetry |
-| Raspberry Pi Pico 2 [23] | $5 | 2× Cortex-M33 150 MHz | 520 KB / 4 MB | None (software CAN over PIO) | PIO state machines for encoders and custom buses | Via a separate debug probe | Lowest cost; programmable I/O (PIO) for encoders and custom buses | No hardware CAN; no Ethernet; debugging needs a separate probe | ●○○ |
-| Arduino Portenta H7 [24] | ~$114 list | Cortex-M7 480 MHz + M4 240 MHz | 1 MB / 16 MB | 2 CAN-FD (on dense connector) | Wi-Fi, Bluetooth, Ethernet | No | Dual-core processor; Wi-Fi, Bluetooth and Ethernet on one board | Highest price of the compact boards; CAN-FD only on a dense connector; no on-board debugger | ●○○ (price) |
-| NXP MIMXRT1170-EVKB [25] | $182.85 | Cortex-M7 1 GHz + M4 400 MHz | 2 MB on chip + SDRAM | 3 CAN-FD | Gigabit Ethernet | Yes | Fastest core evaluated; three CAN-FD ports; gigabit Ethernet; on-board debugger | Evaluation-board size and price; impractical to mount on a leg | ●○○ (bench board) |
-| nRF5340 DK [26] | $47.53 | 2× Cortex-M33 128 + 64 MHz | 512 KB / 1 MB | None | Bluetooth LE, Thread | Yes (J-Link) | Bluetooth LE and Thread; J-Link debugger | No CAN or Ethernet; slow cores for joint control | ✗ for legs; ●●○ as a handheld remote |
+| Board | Cost | CPU | RAM / flash | CAN | Other I/O | On-board debugger | Rating for a leg |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Teensy 4.1 [9] | $31.50 [11] | Cortex-M7 600 MHz, 64- and 32-bit FPU | 1 MB / 8 MB | 3 (1 is CAN FD) | 100 Mb/s Ethernet PHY, 8 UARTs, 3 SPI, SD | No | ●●● |
+| Teensy 4.0 [13] | $23.80 | Same chip | 1 MB / 2 MB | 3 (CAN FD pins are bottom pads) | No Ethernet or SD | No | ●●○ |
+| STM32 Nucleo-H753ZI [14] | $27.59 | Cortex-M7 480 MHz | 1 MB / 2 MB | 2 CAN FD | Ethernet, USB | Yes (ST-LINK) | ●●○ (large board) |
 
-Each CAN or RS-485 port requires an external transceiver, such as the $3.95 Adafruit CAN Pal [27] or the $12.50 SparkFun RS-485 breakout [28]; none of these boards includes one. Links between the boards and the computer are compared in section 8.
+Also considered: the Nucleo-G474RE, ESP32-S3, Raspberry Pi Pico 2, Arduino Portenta H7, NXP RT1170 evaluation kit and nRF5340 DK, rejected for lacking Ethernet or hardware CAN, for slower cores, or for price and size. Each CAN port needs an external transceiver, such as the $3.95 Adafruit CAN Pal [15].
 
 ### 6.2 Body IMU
 
-An inertial measurement unit (IMU) combines a three-axis accelerometer and a three-axis gyroscope, and sometimes a magnetometer, to measure linear acceleration and angular rate. The state estimator fuses these measurements with leg kinematics to estimate the body's orientation and velocity, so IMU noise, bias stability and sampling rate directly affect balance. Raw IMUs output unprocessed samples at high rates and leave sensor fusion to the estimator. Fusion IMUs and attitude and heading reference systems (AHRS) compute orientation internally, which simplifies integration but hides the algorithm and its latency. Table VI compares both types by cost, output rate, interface and suitability.
+An inertial measurement unit (IMU) measures acceleration and angular rate. The state estimator uses it for the body's orientation, so its noise, bias stability and sampling rate affect balance. A raw 6-axis sensor on the hub's SPI bus, sampled at 1–4 kHz, is selected: the TDK ICM-42688-P, whose output data rate reaches 32 kHz [16], on an $88 breakout [17]. The IMU is mounted rigidly near the body's center of mass.
 
-The body IMU should be a raw 6-axis sensor on the hub's SPI bus, sampled at 1–4 kHz and fed to a custom state estimator. The TDK ICM-42688-P is recommended; the Bosch BMI088 is the vibration-hardened runner-up. The IMU should be mounted rigidly near the body's center of mass. The lidar and cameras in section 9 contain their own IMUs, which support their own processing but should not replace the body IMU.
+**TABLE V: Body IMU options**
 
-**TABLE VI: Body IMU options**
+| IMU | Cost | Type | Interface | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- |
+| TDK ICM-42688-P breakout [17] | $88 | 6-axis raw | SPI or I2C | Low noise; up to 32 kHz [16] | Breakout costs far more than the chip | ●●● |
+| Bosch BMI088 breakout [18] | $51 | 6-axis raw | I2C on this breakout | Designed to resist vibration | Lower output rates; I2C only here | ●●● |
+| Adafruit BNO085 [19] | $29.50 | 9-axis with on-chip fusion | I2C, SPI, UART | Ready-made orientation | Fusion is a black box; magnetometer disturbed by motors | ●●○ |
 
-| IMU | Cost | Type | Max output rate | Interface | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| TDK ICM-42688-P breakout [29] | $88 | 6-axis raw | Up to 32 kHz | SPI or I2C | Very low noise; highest output rate; the bare chip costs a few dollars on a custom board | Breakout price is high relative to the chip; fusion must be implemented in the estimator | ●●● |
-| Bosch BMI088 breakout [30] | $51 | 6-axis raw | Gyro 2 kHz, accel 1.6 kHz | I2C on this breakout (chip also supports SPI) | Designed to resist vibration; common in drone flight controllers | Lower output rates; this breakout exposes only I2C | ●●● |
-| Adafruit BNO085 [31] | $29.50 | 9-axis with on-chip fusion | Lower than raw IMUs | I2C, SPI, UART | Ready-made orientation output; lowest cost; three interfaces | Fusion algorithm is a black box; magnetometer disturbed by motor fields; lower output rate than raw IMUs | ●●○ |
-| Xsens MTi-3 development kit [32] | ≈$546 (£407.55 ex VAT) | Factory-calibrated AHRS module | — | USB / UART | Factory-calibrated industrial AHRS | Cost exceeds the needs of a first prototype; fusion is internal to the module | ●●○ |
-| Xsens MTi-630 development kit [33] | ~$1,619 reference price | Industrial AHRS | — | USB / RS-232 / CAN | Industrial AHRS with a CAN interface | Highest cost evaluated; designed for vehicles and survey rigs rather than legged robots | ●○○ |
+Industrial attitude modules such as the Xsens MTi series were also considered and rejected on cost.
 
 ### 6.3 RTOS for the microcontrollers
 
-A real-time operating system (RTOS) is a lightweight kernel that guarantees bounded response times: a high-priority task, such as a 1 kHz joint controller, is always dispatched within a known worst-case delay regardless of other activity. General-purpose operating systems optimize average throughput and cannot offer this guarantee. On a microcontroller, an RTOS provides priority-preemptive scheduling, timers, inter-task messaging and synchronization; some also supply drivers, networking and file systems. The options differ mainly in scope: minimal kernels such as FreeRTOS and ThreadX schedule tasks and leave drivers to the vendor SDK. Integrated platforms such as Zephyr and NuttX add portable drivers and POSIX-style interfaces at the cost of complexity. Certified commercial kernels such as VxWorks add safety documentation at significant cost, while bare-metal firmware uses no kernel and gives the lowest jitter but leaves all scheduling to the developer. Table VII compares these options for the Teensy 4.1.
+A real-time operating system (RTOS) guarantees bounded response times, so a 1 kHz joint controller is always dispatched within a known worst-case delay. Zephyr 4.5.0, released on October 28, 2026, is selected; the next long-term-support release, 4.6, is planned for April 2027 [20]. Its Teensy 4 board support includes the CAN controllers and the Ethernet controller, with the console on pins 0 and 1 and no debugger support [21]. It adds preemptive threads, logging, a shell, tracing and a BSD-socket network stack [22] under the Apache 2.0 license. The firmware can be written in C++23, selected with one configuration option [23], with exceptions, run-time type information and the standard library available but not std::thread or std::mutex [24]. The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [25].
 
-Zephyr 4.5.0, released on October 28, 2026 [34], is the recommended RTOS for the leg and hub controllers, at no cost under the Apache 2.0 license. Its Teensy 4.1 board files enable all three CAN controllers and the Ethernet controller [35], and it adds preemptive threads, a logging subsystem, a command shell, tracing and a BSD-socket network stack [36] whose Apache 2.0 license avoids the AGPL-3.0 terms of the usual bare-metal Ethernet library (section 8.4). The firmware can be written in C++23, which Zephyr selects with one configuration option [37], with the standard library, exceptions and run-time type information (RTTI) available [38] (Development Environment page, section 4). The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [39], so the firmware builds in the same VS Code workspace as the computer code (Development Environment page). The principal drawbacks are a steeper learning curve [40] and a Teensy port that is less widely used than the Teensyduino core (PJRC's Arduino-compatible support library), whose libraries do not run under Zephyr. FreeRTOS is the runner-up, as a smaller kernel that keeps the Teensyduino libraries, and bare-metal C++ remains the fallback if the measured jitter of the joint controller under Zephyr exceeds its budget in Table II. The next long-term-support release, Zephyr 4.6, is planned for April 2027 [34], and the firmware should move to it once it is released.
+The Teensy port of Zephyr is less widely used than PJRC's Teensyduino core, whose libraries do not run under Zephyr. The firmware therefore has a go/no-go gate: if test stage 0 cannot meet the jitter and network budgets after the first bring-up, the firmware moves to the bare-metal Teensyduino core.
 
-**TABLE VII: RTOS options for the leg and hub microcontrollers**
+**TABLE VI: RTOS options for the leg and hub microcontrollers**
 
-| RTOS | License and cost | C++ | Teensy 4.1 support | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- |
-| Zephyr 4.5 [34] | Apache 2.0, free | C++98 to C++26 selectable [37]; standard library, exceptions and RTTI available [38] | Official board: all 3 FlexCAN ports and Ethernet enabled in the 4.5.0 board files [35]; GPIO, I2C, I2S, SPI, PWM, ADC, UART, USB, watchdog and SD card supported [41]; flashed with `west flash`; no debugger support | Threads, logging, shell and tracing; unified CAN-FD, sensor and network APIs; BSD sockets under Apache 2.0; SDK for Linux, macOS and Windows [39]; same code across STM32 and nRF | Steep learning curve [40] (Kconfig, devicetree, west); Teensy port less widely used than the Teensyduino core, whose libraries do not run under it; standard-library threads and mutexes unavailable [38] | ●●● |
-| FreeRTOS [42] | MIT, free | Yes (C API, C++ wrappers) | Community port via PlatformIO with a C++20 toolchain | Tiny, best-documented kernel; static allocation; very large example base; runs alongside the Teensyduino libraries | Port has no thread-safe Teensy drivers, so shared peripherals require application-level locking; no logging or networking of its own | ●●○ |
-| Bare metal (Teensyduino core) | Free | Native | Native; every Teensy library works | Lowest jitter; 4 dedicated interval timers, nested interrupt priorities, DMA | All scheduling is hand-designed; becomes difficult to maintain beyond ~5 concurrent tasks; no threads or logging framework | ●●○ |
-| Apache NuttX [43] | Apache 2.0, free | Yes (POSIX + libc++) | Official board: CAN on all 3 FlexCAN ports (CAN3 is FD), encoder, PWM, Ethernet, SD | POSIX threads like Linux; tickless mode down to 10 µs on a Teensy base-board config; powers the PX4 autopilot | Unix-style build, separate from the project's CMake presets and not evaluated on Windows; smaller community than FreeRTOS or Zephyr | ●●○ |
-| Eclipse ThreadX [44] | MIT since 2024, free | Yes | No Teensy board; generic Cortex-M7 port | Safety certified (IEC 61508, ISO 26262); very fast context switch | Board support layer must be written; community smaller since Microsoft transferred the project to Eclipse | ●●○ |
-| ChibiOS/RT [45] | GPL3 kernel, Apache HAL; zero-cost commercial license up to 500 cores [46] (reduced feature set, no source changes) | Yes (C++ wrapper) | No mainline Teensy port | Very fast kernel, excellent STM32 drivers; used in ArduPilot flight controllers | Best only on STM32; license terms more complex | ●○○ on Teensy, ●●● on STM32 |
-| QP/C++ active objects | GPL or paid commercial | Native C++ | Runs bare-metal on any Cortex-M or on top of an RTOS | Event-driven state machines fit gait modes, fault handling and leg state logic; no blocking calls | Different programming model to learn | ●●○ as a layer |
-| RTEMS | BSD-2, free | Yes (POSIX) | No Teensy port | Space-grade heritage, multicore support | Aimed at bigger processors; heavier setup | ●○○ |
-| RT-Thread | Apache 2.0, free | Yes | No Teensy port | Rich components; strong Chinese MCU ecosystem | Thinner English documentation | ●○○ |
-| µC/OS-III | Apache 2.0, free | Yes | Generic Cortex-M7 port | Mature, well-documented kernel with a textbook | Smaller community today | ●○○ |
-| SEGGER embOS [47] | Free non-commercial; commercial $4,980 (object) or $7,480 (source) per core and compiler | Yes | Generic Cortex-M7 port | Excellent tooling (SystemView timing traces) | Closed source; paid for products | ●○○ |
-| Mbed OS | Free, but end of life July 2026 | Yes | — | — | Archived by Arm [48]; do not start new work on it | ✗ |
-| VxWorks, INTEGRITY, SafeRTOS | Commercial, quote only | Yes | — | Certified for aviation, automotive, medical | Cost and paperwork; unnecessary for a research prototype | ✗ |
+| RTOS | License and cost | Teensy 4.1 support | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- |
+| Zephyr 4.5 [20] | Apache 2.0, free | Official board; CAN and Ethernet supported; no debugger [21] | Threads, logging, shell, tracing, CAN and socket APIs; C++23 | Steep learning curve (Kconfig, devicetree, west); less-used port; Teensyduino libraries unavailable | ●●● |
+| Bare metal (Teensyduino core) | Free | Native; every Teensy library works | Lowest jitter; best-known path on this board | All scheduling designed by hand; QNEthernet stack is AGPL-3.0 [26] | ●●○ fallback |
+| FreeRTOS [27] | MIT, free | Community port | Small, well-documented kernel; runs beside the Teensyduino libraries | Port lacks thread-safe Teensy drivers; no logging or networking of its own | ●●○ |
+| Apache NuttX [28] | Apache 2.0, free | Official board; CAN on all 3 ports | POSIX threads; used by PX4 | Separate Unix-style build, outside the CMake presets | ●●○ |
 
-**RTOS features relevant to a quadruped**, regardless of the kernel selected:
+ThreadX, ChibiOS, QP, RTEMS, RT-Thread, µC/OS-III, embOS, Mbed OS and certified commercial kernels were also considered and rejected for lacking a Teensy port, for license terms, or for cost.
 
-- Priority-preemptive scheduling with a hardware timer driving the control loop, not a software tick.
-- Static memory allocation, so nothing calls `malloc` inside a loop.
-- Fast interrupt-to-task notification for CAN receive and IMU data-ready.
-- DMA-capable SPI, CAN and ADC drivers.
-- FPU context saving, so float math in several tasks stays correct.
-- A watchdog and a fault handler that put the motors into a safe state.
-- Timing traces (SEGGER SystemView, Percepio Tracealyzer, or a GPIO pin on a scope) to verify jitter measurements.
-- CMSIS-DSP for filters and FFTs on the Cortex-M7.
+Whatever the kernel, the firmware should drive the control loop from a hardware timer, allocate memory statically, notify tasks quickly from CAN and IMU interrupts, save floating-point context in every task, and put the motors into a safe state from a watchdog and a fault handler.
 
 ---
 
 ## 7. Central computer and real-time software
 
-### 7.1 Central computer boards
+### 7.1 Central computer
 
-The central computer runs the workloads that need the state of the whole robot or large volumes of sensor data: state estimation, balance control, gait planning, mapping and neural-network perception. These tasks call for a multicore application processor, several gigabytes of memory, USB 3 or Ethernet bandwidth for the depth camera and lidar, and, for neural networks, a GPU or neural processing unit (NPU). Power draw also matters, because the computer shares the robot's battery with twelve motors. Single-board computers differ mainly in processor architecture (Arm or x86), accelerator, memory and power; FPGA-based boards add programmable logic but pair it with weak application processors. Table VIII compares these boards for this role.
+The central computer runs state estimation, balance and gait for the first milestone, and perception later. The Jetson Orin Nano Super ($399 since July 2026, up from $249 [29]) is selected for the robot because it can later run neural-network perception, and it draws 7–25 W [30]. It runs JetPack 7.2: Jetson Linux 39.2 on Ubuntu 24.04 with a 6.8 kernel, flashed from an ISO image rather than an SD card [31]. NVIDIA announced the Orin Nano 2 on August 25, 2026, with up to twice the inference performance [32], so the purchase can wait until perception starts. For the tethered milestone, an x86 laptop with a real-time kernel runs the same code and avoids buying the Jetson early.
 
-The Jetson Orin Nano Super ($399) is the recommended central computer, because it supports neural-network perception and every camera evaluated, including ZED. For a constrained budget, a Raspberry Pi 5 8 GB ($180) runs the control and estimation code on Ubuntu's real-time kernel, at the cost of reduced perception capability. The PYNQ-Z2 is unsuitable as the main computer: two 650 MHz cores, 512 MB of RAM and USB 2.0 cannot run SLAM, a depth camera and a 1 kHz controller together.
+**TABLE VII: Central computer options**
 
-**TABLE VIII: Central computer boards**
+| Computer | Cost | CPU | RAM | Accelerator | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| NVIDIA Jetson Orin Nano Super dev kit [29] | $399 | 6-core Cortex-A78AE | 8 GB | GPU with CUDA | Onboard computer with a path to perception | Price rose 60% in July 2026; successor announced [32]; vendor kernel | ●●● for the robot |
+| x86 laptop with a real-time kernel | Existing hardware | x86 | 8 GB or more | — | No purchase; fastest development; Ubuntu 26.04 real-time is free | Tether only | ●●● for the first milestone |
+| Raspberry Pi 5 8 GB [33] | $180 | 4× Cortex-A76, 2.4 GHz | 8 GB | None | Large community; real-time Ubuntu available | No accelerator; price more than doubled since launch | ●●○ |
 
-| Board | Cost | CPU | RAM | Accelerator | Power | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| NVIDIA Jetson Orin Nano Super dev kit | $399 since July 2026 [49] (was $249) | 6-core Cortex-A78AE | 8 GB | 67 TOPS GPU with CUDA | 7–25 W [50] | Runs every camera evaluated, including ZED; GPU for neural networks; PREEMPT_RT kernel available | Price rose from $249 in July 2026; successor Orin Nano 2 [51] (~2× inference) ships in the first half of 2027 | ●●● |
-| Raspberry Pi 5 (8 GB) | $180 as of Oct 1, 2026 [52] (launched at $80); 16 GB $305 | 4× Cortex-A76, 2.4 GHz | 8 GB | None built in | — | Very large community; Ubuntu's real-time kernel has a Pi variant [53]; lowest cost of the capable boards | No neural-network accelerator; tight on CPU for SLAM, vision and control at once; price more than doubled since launch | ●●○ |
-| Radxa ROCK 5B+ [54] | ~$251 (8 GB, mid-2026 listing) | RK3588, 8 cores | 8–32 GB | 6 TOPS NPU | — | About twice the CPU of a Pi 5; NPU; up to 32 GB | Linux support less polished | ●●○ |
-| LattePanda IOTA [55] | $339 (8 GB), $459 (16 GB); both currently unavailable | Intel N150, 4 cores | 8–16 GB | Intel integrated GPU | 6–15 W | Palm-sized x86 with an RP2040 co-processor; every SDK installs as on a laptop | Weak for neural networks; currently unavailable | ●●○ |
-| LattePanda Mu [56] | $359 (N100, 8 GB) to $599 (N305, 16 GB), plus a $39–89 carrier | Intel N100 (4 cores) or N305 (8 cores) | 8–16 GB | Integrated GPU | — | Compute module, allowing a custom carrier board to be integrated into the body later | High price plus a separate carrier board | ●○○ (price) |
-| LattePanda Mu Ultra | $599 (Core Ultra 5 226V) / $699 (Core Ultra 7 256V), 16 GB | Intel Core Ultra | 16 GB | Intel NPU and Arc GPU | — | Newest Mu; strong CPU and NPU in a module | High price; needs a carrier board | ●●○ |
-| LattePanda Sigma [57] | $709 (16 GB), $819 (32 GB) | Core i5-1340P, 12 cores / 16 threads | 16–32 GB | Iris Xe | Up to 44 W [58] | Fastest CPU in this size | High power draw drains a quadruped-scale battery quickly; high price | ●○○ |
-| LattePanda 3 Delta 864 [57] | $369 (back order) | Celeron N5105, 4 cores | 8 GB | — | — | x86 compatibility | Older generation; back-ordered | ✗ |
-| AMD Kria KR260 [59] | $349 | 4× Cortex-A53 + 2× Cortex-R5F real-time cores + FPGA | 4 GB | FPGA fabric | — | On-chip real-time cores and FPGA fabric | Requires FPGA skills; A53 cores are slow for perception; 4 GB RAM | ●○○ |
-| TUL PYNQ-Z2 [60] | $129 | 2× Cortex-A9, 650 MHz + Zynq-7020 FPGA [61] | 512 MB | FPGA fabric | — | Well suited to learning FPGA motor control or DSP; low cost | Too weak and USB 2.0-limited as the main computer | ✗ as main computer, ●○○ as an FPGA side board |
-| Jetson Orin NX 16 GB | $999 module (1,000-unit price) [49] plus a carrier board | 8-core Cortex-A78AE | 16 GB | CUDA GPU, faster than Orin Nano | — | Same software as Orin Nano with more headroom | Module price plus a carrier board | ●●○ |
-| Jetson AGX Orin 64 GB dev kit | $3,499 (was $1,999) | 12-core Cortex-A78AE | 64 GB | 275 TOPS | Up to 60 W | Very high GPU throughput; 64 GB | Exceeds requirements; heavy and power-hungry for a small robot | ●○○ |
-| Jetson AGX Thor dev kit | $5,499 (was $3,499) | 14-core Arm | 128 GB | Blackwell GPU | 40–130 W [62] | Highest compute evaluated | Designed for humanoids; cost and power far exceed this robot's needs | ✗ |
+Also considered: Radxa ROCK 5B+, LattePanda boards, AMD Kria KR260, PYNQ-Z2 and the larger Jetson modules, rejected for weaker Linux support, price, power draw or a weak CPU. Plain C++ and POSIX threads port unchanged between x86 and Arm.
 
-All central-computer code can be developed on a laptop running Ubuntu's real-time kernel, with the Teensy boards connected to the same switch, and later moved to the robot's computer. Plain C++ and POSIX threads port unchanged between x86 and ARM. The same C++20 code also builds on a Windows laptop with MSVC (Development Environment page), provided that operating-system calls, such as the real-time thread setup in section 7.3 and the UDP sockets of section 8, are kept behind a small platform layer with one implementation per system. Real-time timing should be measured only on Linux, because Windows offers no comparable latency guarantee without the commercial extensions in Table IX.
+### 7.2 Real-time operating system
 
-### 7.2 Real-time operating system options
+A standard Linux kernel can delay a waiting high-priority thread by several milliseconds. PREEMPT_RT bounds this latency by making nearly all kernel code preemptible, and it has been part of the mainline kernel since Linux 6.12 on x86, ARM64 and RISC-V [34]. JetPack 7.2's 6.8 kernel predates that, so the Jetson needs NVIDIA's real-time kernel build or Seeed Studio's prebuilt PREEMPT_RT package for JetPack 7.2, which was tested on an Orin Nano Super [35]. On an x86 laptop, Ubuntu 26.04 installs its real-time kernel free with `sudo apt install ubuntu-realtime` [36]. In both cases one or two CPU cores are isolated for the control threads, and loops faster than 1 kHz stay on the Teensy boards.
 
-A standard Linux kernel is designed for throughput: it can delay a waiting high-priority thread while it completes other work, which produces occasional latency spikes of several milliseconds. Real-time variants bound this worst-case latency, measured as the delay between a timer expiring and the waiting thread running. PREEMPT_RT achieves this by making nearly all kernel code preemptible. It has been part of the mainline kernel since 6.12 [63] on x86, ARM64 and RISC-V, it is free, and applications are written in plain C++ against POSIX threads. Dual-kernel systems such as Xenomai run a small real-time co-kernel beside Linux for lower latency, at the cost of a separate programming interface, while commercial RTOSes such as QNX replace Linux entirely and lose most of its device drivers. Table IX compares these options by cost, typical worst-case latency, tooling and suitability.
+**TABLE VIII: Real-time options for the central computer**
 
-The recommended configuration is Ubuntu 26.04 with its real-time kernel, plain C++20, and one or two isolated CPU cores for the control threads. Loops faster than 1 kHz remain on the Teensy boards.
+| Option | Cost | Worst-case latency (typical) | Advantages | Disadvantages | Rating |
+| --- | --- | --- | --- | --- | --- |
+| PREEMPT_RT on the Jetson (JetPack 7.2) [35] | Free | Tens of µs (estimate) | GPU and real-time control on one board | Vendor kernel; package from a third party or a kernel build | ●●● on the Jetson |
+| PREEMPT_RT on x86, Ubuntu 26.04 [36] | Free | Tens of µs on tuned hardware (estimate) | One apt command; all Linux drivers and tools | BIOS, frequency and core isolation must be tuned | ●●● on a laptop |
+| Stock Linux | Free | Usually under 100 µs, occasional multi-ms spikes | Zero setup | Not trustworthy for a 1 kHz balance loop | ●●○ bench only |
+| Xenomai 4 (EVL) | Free | 7.674 µs measured under full CPU, memory and GPU load [37] | Lowest latency on Linux hardware | Patched kernel per board; real-time code uses its own API | ●●○ |
 
-**TABLE IX: Real-time operating system options for the central computer**
-
-| Option | Cost | Worst-case latency (typical) | C++ / tooling | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- |
-| PREEMPT_RT Linux + plain C++ | Free; Ubuntu 26.04 installs it with `apt install ubuntu-realtime` [64]; free Ubuntu Pro on up to 5 machines [65] for 22.04 and 24.04 | Tens of µs on tuned hardware | Any compiler, gdb, perf, all Linux drivers (RealSense, lidar SDKs, CUDA) | Normal Linux development; same code runs on a laptop | Must tune BIOS, CPU frequency and core isolation; some GPU drivers add latency | ●●● |
-| Stock Linux + plain C++ (no RT kernel) | Free | Usually under 100 µs, but occasional multi-ms spikes | Same | Zero setup; fine for perception and planning | Not trustworthy for a 1 kHz balance loop | ●●○ if the MCUs close all fast loops |
-| Xenomai 4 (EVL) [66] dual kernel | Free (GPL / LGPL / MIT) | 7.7 µs max under full CPU, memory and GPU stress [67] on an RK3588 board | C/C++ via libevl; real-time threads must use EVL calls only | Lowest latency possible on Linux hardware | Patched kernel per board; real-time code cannot use normal Linux calls | ●●○ |
-| PREEMPT_RT on NVIDIA Jetson | Free | Tens of µs | JetPack + CUDA | GPU vision and real-time control on one board; Seeed ships prebuilt RT kernel packages [68] | Kernel builds can be error-prone; users report boot issues on some carriers | ●●● if Jetson is the computer |
-| QNX SDP 8.0 [69] | Free for non-commercial use; paid license for products | Low µs (microkernel RTOS) | POSIX C++, Momentics IDE | True RTOS on x86 and Raspberry Pi; valuable for learning | Closed source; few drivers for depth cameras, lidars or GPUs | ●○○ for this robot |
-| IntervalZero RTX64 [70] (Windows) | Commercial, quote only | Low µs | Visual Studio C/C++; dedicates 1–63 cores to real time | Retains Windows for the user interface | Cost; Windows only; exceeds requirements here | ●○○ |
-| TenAsys INtime [71] (Windows) | Commercial, quote only | Low µs | Visual Studio | Hard real time next to Windows | Cost; Windows only | ●○○ |
-| VxWorks | Commercial, quote only | Low µs | Wind River Workbench | Aerospace-grade | Cost; very small hobbyist community | ✗ |
-| Bare metal or unikernel on a PC | Free | Lowest | Custom drivers | Total control | No drivers for USB 3 cameras, lidars or GPUs | ✗ |
+QNX, IntervalZero RTX64, TenAsys INtime and VxWorks were also considered and rejected for cost, Windows dependence or missing drivers.
 
 ### 7.3 Framework-free C++ building blocks
 
 These building blocks replace an RTOS API on Linux:
 
-- `SCHED_FIFO` priorities via `pthread_setschedparam`, and `pthread_setaffinity_np` to pin a thread to a core.
-- Kernel boot options `isolcpus=`, `nohz_full=` and `rcu_nocbs=` to keep Linux housekeeping off the control cores.
+- `SCHED_FIFO` priorities with `pthread_setschedparam`, and `pthread_setaffinity_np` to pin a thread to a core.
+- Kernel boot options `isolcpus=`, `nohz_full=` and `rcu_nocbs=` to keep housekeeping off the control cores.
 - `mlockall` at startup so the control thread never page-faults.
 - `clock_nanosleep` with `TIMER_ABSTIME` for a drift-free periodic loop.
-- Lock-free single-producer, single-consumer ring buffers (`std::atomic`) between the control thread and perception threads.
+- Lock-free single-producer, single-consumer buffers (`std::atomic`) between threads.
 - `cyclictest` to measure the latency actually achieved.
 
-A minimal 1 kHz control thread:
+A minimal control thread, with the period read from the configuration rather than written as a constant (Software Architecture page, section 4):
 
 ```cpp
 #include <pthread.h>
@@ -385,7 +269,7 @@ A minimal 1 kHz control thread:
 #include <sys/mman.h>
 #include <time.h>
 
-void control_loop() {
+void control_loop(long period_ns) {                      // from the configuration file
     mlockall(MCL_CURRENT | MCL_FUTURE);                  // no page faults later
 
     sched_param sp{};
@@ -400,8 +284,8 @@ void control_loop() {
     timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
     for (;;) {
-        next.tv_nsec += 1'000'000;                       // 1 ms period
-        if (next.tv_nsec >= 1'000'000'000) {
+        next.tv_nsec += period_ns;
+        while (next.tv_nsec >= 1'000'000'000) {
             next.tv_nsec -= 1'000'000'000;
             ++next.tv_sec;
         }
@@ -413,108 +297,63 @@ void control_loop() {
 }
 ```
 
-With the sync wire in section 8, the loop can instead wake when the legs' packets for the current pulse arrive, so the computer follows the hub's clock rather than its own.
+With the sync wire in section 8.5, the loop can instead wake when the legs' packets for the current pulse arrive, so the computer follows the hub's clock rather than its own.
 
-### 7.4 Messaging between processes, without ROS
+### 7.4 C++ libraries
 
-When software is divided into several processes, such as a control process and a perception process, the processes need a mechanism to exchange messages. Robotics middleware such as ROS provides this as part of a complete framework; this project uses standalone libraries instead. The main design choices are the transport (shared memory within one machine, or UDP and TCP across machines), whether messages are copied or passed by reference (zero-copy), and whether logging and replay tools are included. Zero-copy shared memory suits large data such as images and point clouds, while plain UDP suits small telemetry messages to a remote laptop. Table X compares these options.
+The control path stays in one process, using threads and lock-free buffers, so no messaging middleware is needed for the first milestone. Table IX lists the libraries the milestone uses now and the ones that wait for a later controller.
 
-The 1 kHz control path should stay inside one process, using threads and lock-free buffers. iceoryx2 handles zero-copy transfer of camera and lidar data between processes, and LCM or plain UDP carries telemetry to a development laptop.
+**TABLE IX: C++ libraries**
 
-**TABLE X: Inter-process messaging options**
-
-| Tool | License and cost | Transport | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- |
-| One process, threads + lock-free ring buffers | $0 | Shared memory inside one process | Lowest latency; nothing to install | One crash stops everything | ●●● for control |
-| iceoryx2 [72] | Apache 2.0 or MIT, $0 | Zero-copy shared memory between processes | Latency stays flat as messages grow; C and C++ bindings on a Rust core | Same machine only | ●●● for sensor data |
-| LCM [73] | LGPL 2.1, $0 | UDP multicast | Used by MIT's open-source Mini Cheetah software; simple message definitions; logging and playback tools | Older project; copies every message | ●●○ |
-| Eclipse Zenoh [74] | EPL 2.0 or Apache 2.0, $0 | Shared memory, UDP, TCP | One API from microcontrollers (zenoh-pico) to the laptop | Newer; bigger dependency | ●●○ |
-| eCAL [75] | Apache 2.0, $0 | Shared memory + UDP | Built-in recorder and player | Large install | ●●○ |
-| ZeroMQ [76] | MPL 2.0, $0 | TCP, IPC sockets | Mature and simple for telemetry and remote commands | No zero-copy between processes; not for the 1 kHz path | ●●○ for telemetry |
-| Plain UDP + custom packed structs | $0 | UDP | Full control; also the protocol used by Ethernet lidars and the leg boards (section 8.2) | Versioning, logging and playback must be written by hand | ●●○ |
-
-### 7.5 C++ libraries for custom algorithms
-
-Without a robotics framework, the control and perception algorithms are built from general-purpose C++ libraries. A library is called by the application and leaves the program structure to the developer, unlike a framework, which controls the program structure and calls the developer's code. The libraries in Table XI cover the main mathematical needs of a legged robot: linear algebra, rigid-body dynamics, quadratic programming for model predictive control (MPC), factor-graph state estimation, lidar odometry, image and point-cloud processing, and physics simulation. All are open source and free; their licenses differ, which matters only if the software is later distributed as a product.
-
-**TABLE XI: C++ libraries for custom algorithms**
-
-| Library | Use | License and cost | Notes |
+| Library | Use | License | When |
 | --- | --- | --- | --- |
-| Eigen [77] | Linear algebra, fixed-size matrices | MPL 2.0, $0 | Header-only; runs on the Teensy too |
-| Pinocchio [78] | Rigid-body kinematics and dynamics | BSD-2, $0 | Fast dynamics and derivatives for MPC and whole-body control |
-| OSQP [79] | Quadratic programs (MPC, whole-body control) | Apache 2.0, $0 | Sparse solver, embedded code generation |
-| qpOASES [80] | Small dense quadratic programs | LGPL 2.1, $0 | Used by MIT Cheetah-Software for its convex MPC |
-| acados [81] | Fast nonlinear MPC | BSD-2, $0 | Generates C code for real-time loops |
-| CasADi [82] | Symbolic modeling and code generation | LGPL 3.0, $0 | Write the model once, generate C |
-| GTSAM [83] | Factor-graph state estimation | BSD, $0 | Leg-inertial and visual-inertial odometry |
-| KISS-ICP [84] | Lidar odometry | MIT, $0 | C++ core usable without ROS; most lidar-inertial SLAM packages (FAST-LIO and others) are ROS-based |
-| OpenCV [85] | Image processing | Apache 2.0, $0 | Works directly with RealSense and Orbbec frames |
-| Open3D [86] | Point clouds and meshes | MIT, $0 | Filtering, registration, visualization |
-| MuJoCo [87] | Physics simulation | Apache 2.0, $0 | C API; test gaits before risking hardware |
-| Cheetah-Software [88] | Reference quadruped controller | MIT, $0 | MIT Mini Cheetah's C++ code: convex MPC, whole-body control, LCM, real-time Linux. Read it for structure. |
+| Eigen [38] | Linear algebra, fixed-size matrices | MPL 2.0 | Now; header-only, also runs on the Teensy |
+| MuJoCo [39] | Physics simulation | Apache 2.0 | Now; test gaits before risking hardware |
+| Cheetah-Software [40] | Reference quadruped controller | MIT | Now, as a reference for structure |
+| OSQP [41] | Quadratic programs for model predictive control | Apache 2.0 | With the MPC trot |
+| Pinocchio [42] | Rigid-body kinematics and dynamics | BSD-2 | With whole-body control |
 
-### 7.6 Performance add-ons and portability
-
-Plain C++ compiled with optimization is fast enough for most of the computer's work, and an add-on is worthwhile only where profiling, for example with `perf` on Linux, shows a bottleneck. The add-ons in this subsection accelerate different kinds of work: compiler settings speed up all code; numerical libraries speed up linear algebra, rigid-body dynamics and quadratic programming; GPU programming speeds up perception; and a real-time kernel and a shared-memory transport reduce latency rather than computation time. Because the computer code must build in VS Code on both Linux and Windows (Development Environment page), each add-on is also judged on whether it installs and builds with GCC on Linux and with MSVC on Windows. Header-only libraries, and libraries distributed through a cross-platform package manager such as conda-forge, a community-maintained package collection, are the simplest to adopt on both systems, while libraries built around Linux-specific tools need a separate installation path on Windows. Table XII compares these add-ons by cost, the work each speeds up, support on each system and installation effort.
-
-All recommended add-ons are free. The computer code should first rely on an optimized build type, here RelWithDebInfo, a CMake build type that enables optimization and keeps debugging symbols, and then add Eigen for linear algebra and OSQP for quadratic programs, all of which build with both compilers; PREEMPT_RT applies only to the robot's Linux computer. Pinocchio and qpOASES are the runners-up, to be added when whole-body control or a dense MPC formulation requires them. The acados and iceoryx2 libraries should wait for a measured need, because the native Windows build of acados is preliminary [89] and iceoryx2 adds a Rust toolchain to the build.
-
-**TABLE XII: Performance add-ons for the computer code, with Linux and Windows support**
-
-| Add-on | Cost | Speeds up | Linux (GCC) | Windows (MSVC) | Installation | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Optimized build type and link-time optimization (LTO) | $0 | All code | Yes | Yes | `CMAKE_BUILD_TYPE` set to `RelWithDebInfo` or `Release` in the preset; LTO through the `INTERPROCEDURAL_OPTIMIZATION` target property | No new dependency; one preset setting applies to every target; LTO lets the compiler optimize across source files | Optimized code is harder to step through in a debugger; LTO lengthens link times | ●●● |
-| Eigen [77] | $0 (MPL 2.0) | Linear algebra; fixed-size matrices for joint and body states | Yes | Yes | Header-only; system package, conda-forge or CMake `FetchContent` | Nothing to compile or link; fixed-size matrices avoid heap allocation in the control loop; also runs on the Teensy | Template-heavy code compiles slowly and produces long error messages | ●●● |
-| OSQP [79] | $0 (Apache 2.0) | Quadratic programs for MPC and whole-body control | Yes | Yes; the Windows build is documented with MinGW, and CMake can generate Visual Studio projects [90] | Build from source with CMake | Sparse solver with warm starts; generates embedded C code; plain C interface | Problem matrices must be assembled in sparse form; the MSVC build is less documented than the MinGW build | ●●● |
-| qpOASES [80] | $0 (LGPL 2.1) | Small dense quadratic programs | Yes | Yes; a makefile for Visual Studio is provided [91] | Build from source | Used by MIT Cheetah-Software for its convex MPC; its active-set method suits a sequence of similar problems | LGPL terms apply if linked into a distributed product; the Windows build is documented through a separate Visual Studio makefile | ●●○ |
-| Pinocchio [78] | $0 (BSD-2) | Rigid-body kinematics, dynamics and their derivatives | Yes (linux-64 and linux-aarch64 packages) | Yes (win-64 package) | conda-forge package, version 4.1.0 on all three platforms [92] | Fast dynamics and analytic derivatives for whole-body control and MPC | Several dependencies; conda adds a second package system beside the native compiler | ●●○ |
-| acados [81] | $0 (BSD-2) | Nonlinear MPC through generated C code | Yes | Preliminary: the native MSVC build is "not thoroughly tested", and the Windows Subsystem for Linux (WSL) or MinGW is recommended instead [89] | Build from source; models written in Python or MATLAB with CasADi | Fast real-time nonlinear MPC; the generated solver runs inside the control thread | Windows path preliminary; model generation needs Python or MATLAB | ●○○ until nonlinear MPC is needed |
-| CUDA | $0 | Neural networks and image processing on an NVIDIA GPU | Yes, on the Jetson through JetPack | Only on a computer with an NVIDIA GPU | JetPack on the Jetson; CUDA Toolkit on Windows | Large speedups for perception on the Jetson's GPU | NVIDIA hardware only; adds the `nvcc` compiler to the build; not suitable for the control loop | ●●○ for perception |
-| iceoryx2 [72] | $0 (Apache 2.0 or MIT) | Zero-copy transfer of images and point clouds between processes | Yes (tier 2) | Yes (tier 2) [93] | Rust toolchain to build the C and C++ bindings | Latency stays flat as messages grow | Adds a Rust toolchain; tier 2 is below the project's top support level on both systems; unnecessary while control and perception share one process | ●○○ until perception runs in separate processes |
-| PREEMPT_RT [63] | $0 | Worst-case latency of the control thread, not computation | Yes | No; Linux kernel only | Ubuntu real-time kernel package (section 7.2) | Bounds the wake-up latency of the 1 kHz loop | Linux only; Windows builds run the same code without latency guarantees, which suits development but not operation | ●●● on the robot's computer |
+The computer code should first rely on an optimized build type (`RelWithDebInfo`); further add-ons are worth adding only where profiling shows a bottleneck.
 
 ---
 
 ## 8. Communication and time sync
 
-The leg controllers and the central computer form a distributed control system: each leg samples its sensors locally, the computer combines all legs into one estimate of the body state, and commands return to the legs every cycle. Two properties of the communication network determine whether this works. The first is latency, the time from a measurement to the command computed from it, which acts as a delay inside the feedback loop. The second is synchronization, which ensures that all legs sample at the same instant and share one time base. For control, a short and consistent delay matters more than raw bandwidth: at 1 kHz, a jitter budget of 5% of the period is 50 µs, so each link is judged on whether it can carry every leg's packet both ways, every millisecond, with time to spare for the control mathematics.
+The leg controllers and the computer form a distributed control system: each leg samples locally, the computer combines all legs into one estimate, and commands return every cycle. Two properties decide whether this works: latency, the delay from measurement to command, and synchronization, which makes all legs sample at the same instant.
 
-The recommended link is 100 Mbit/s Ethernet with UDP. Each of the five Teensy boards (four legs and the hub) connects by its own cable to an 8-port gigabit switch, to which the computer and the lidar also connect. A separate 1 kHz sync wire from the hub defines when every leg samples. The actuator buses (CAN, RS-485 or UART) remain local to each leg. Should Ethernet prove problematic, the fallback is full-duplex RS-485 from each leg to the hub, with the hub forwarding to the computer. Table XIII lists the parts and their cost.
+The selected link is 100 Mb/s Ethernet with UDP. Each of the five Teensy boards connects by its own cable to an 8-port gigabit switch, to which the computer also connects. A separate 1 kHz sync wire from the hub defines when every leg samples. Should Ethernet prove problematic, the fallback is full-duplex RS-485 from each leg to the hub. Table X lists the parts.
 
-**TABLE XIII: Parts and cost of the recommended network**
+**TABLE X: Parts and cost of the network**
 
 | Item | Part | Cost |
 | --- | --- | --- |
-| Ethernet jack kit ×5 | PJRC Ethernet Kit for Teensy 4.1 [94] (also $9.95 at SparkFun [95]); soldering required | $3.90 each, $19.50 |
-| Switch | TP-Link TL-SG108S [96], 8-port gigabit, unmanaged | $24.99 list (seen at $17.49) |
-| Cables | 7 short Cat5e or Cat6 patch cables; 7 of the 8 ports are used (4 legs, hub, computer, lidar), leaving one for a laptop | Not priced; a few dollars each |
-| Sync wire | One extra conductor plus ground from the hub to each leg | ~$0 |
-| Software | Zephyr BSD sockets [36] on the Teensy (QNEthernet [97] for bare-metal firmware); plain UDP sockets on the computer | $0 |
+| Ethernet jack kit ×5 | PJRC Ethernet Kit for Teensy 4.1, soldering required [43] (also $9.95 at SparkFun [44]) | $3.90 each, $19.50 |
+| Switch | TP-Link TL-SG108S, 8-port gigabit, unmanaged | $24.99 list (seen at $17.49) [45] |
+| Cables | 6 short Cat5e or Cat6 patch cables | Not priced |
+| Sync wire | One twisted pair from the hub to each leg | ~$0 |
+| Software | Zephyr BSD sockets on the Teensy; plain UDP sockets on the computer | $0 |
 | **Total** | | **$44.49** plus cables |
 
 ### 8.1 What each board computes
 
-Partitioning computation across processors is a trade-off between locality and global information. Computation placed on a leg MCU runs close to the sensors with microsecond timing but sees only that leg; computation on the central computer sees the whole robot but receives its data over the network, after a delay. Work that needs only one leg's sensors and must happen every cycle therefore stays on that leg's MCU. Work that needs the whole body goes to the computer's real-time thread, and work that can arrive late goes to ordinary threads. This keeps packets small, and it keeps each leg safe when a packet is late. Table XIV assigns each function to a processor and states the reason.
+Work that needs only one leg's data and must happen every cycle stays on that leg's MCU; work that needs the whole body goes to the computer's real-time thread. This keeps packets small and keeps each leg safe when a packet is late.
 
-**TABLE XIV: Division of computation between the boards**
+**TABLE XI: Division of computation between the boards**
 
 | Job | Rate | Runs on | Why there |
 | --- | --- | --- | --- |
-| Sample encoders, motor current and foot sensors on the sync edge | 1–10 kHz | Leg MCU | Hardware timers and DMA give exact sample times |
-| Filtering and velocity estimation | Every sample | Leg MCU | Computationally inexpensive with CMSIS-DSP; the packet carries filtered values, not raw samples |
-| Foot contact detection | 1 kHz | Leg MCU | Needs only that leg's data; reacts within one cycle |
-| Forward kinematics and foot Jacobian | 1 kHz | Leg MCU | A few microseconds for a 3-joint leg at 600 MHz; lets the leg report foot position and force |
-| Joint impedance control, τ = kp(q_des − q) + kd(q̇_des − q̇) + τ_ff | 1–2 kHz | Leg MCU | Keeps the leg stiff and stable between computer commands |
-| Torque and temperature limits, link watchdog | 1 kHz | Leg MCU | Must still work if the computer or a cable fails; after a few missed packets the leg switches to damping only |
-| Body IMU, battery, e-stop, sync pulse | 1–4 kHz | Hub MCU | One place for body-level sensors and the clock |
-| State estimation and balance / whole-body control | 0.5–1 kHz | Computer, real-time thread | Needs all four legs and the IMU together |
-| Gait MPC | 30–200 Hz | Computer, separate thread | Heavy solver; its output is targets, not torques |
-| Perception, SLAM, neural networks | 1–30 Hz | Computer, ordinary threads or GPU | Can arrive late without destabilizing the robot |
+| Read the latest actuator replies on the sync edge | 1 kHz | Leg MCU | Hardware timers give exact sample times |
+| Contact estimate from joint torque and position | 1 kHz | Leg MCU | Needs only that leg's data |
+| Forward kinematics and foot Jacobian | 1 kHz | Leg MCU | A few microseconds for a 3-joint leg; lets the leg report foot position and force |
+| Joint impedance control, τ = kp(q_des − q) + kd(q̇_des − q̇) + τ_ff | 1 kHz | Leg MCU | Keeps the leg stiff and stable between computer commands |
+| Torque and temperature limits, link watchdog | 1 kHz | Leg MCU | Must work if the computer or a cable fails; after 3 missed packets the leg switches to damping |
+| Body IMU, bus voltage, e-stop, sync pulse | 1–4 kHz | Hub MCU | One place for body-level sensors and the clock |
+| State estimation and balance | 0.5–1 kHz | Computer, real-time thread | Needs all four legs and the IMU together |
+| Gait | 50–200 Hz | Computer, separate thread | Its output is targets, not torques |
 
 ### 8.2 Packets
 
-Each leg exchanges one fixed-size binary struct per cycle in each direction. The Teensy and the computer's ARM or x86 CPU are all little-endian, so the same header compiles on both ends. The command format (position, velocity, stiffness, damping, feed-forward torque) matches the "MIT mode" many actuators accept, so the leg can pass it straight on or interpolate it.
+Each leg exchanges one fixed-size binary struct per cycle in each direction. The Teensy and the computer's Arm or x86 CPU are all little-endian, so the same header compiles on both ends. The command format (position, velocity, stiffness, damping, feed-forward torque) matches the "MIT mode" of several actuators; whether the GIM8108-8 accepts it in one frame is open (section 5).
 
 ```cpp
 #include <cstdint>
@@ -561,228 +400,39 @@ static_assert(sizeof(JointState) == 9 && sizeof(JointCmd) == 10);
 static_assert(sizeof(LegState) == 55 && sizeof(LegCmd) == 40);
 ```
 
-The hub sends a similar packet with the body IMU, battery and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mbit/s each way per leg, roughly 1% of a 100 Mbit link. This header resides in a single shared folder used by both the Teensy and computer builds (Development Environment page, section 3).
+The hub sends a similar packet with the body IMU, bus voltage and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mb/s each way per leg on the wire, about 1% of a 100 Mb/s link (calculated). This header lives in the shared `common/` folder used by both the Teensy and computer builds (Development Environment page, section 3).
 
 ### 8.3 Link options
 
-The candidate links fall into three families. Point-to-point serial links such as RS-485 give each leg a dedicated pair of wires. Shared buses such as CAN connect all nodes to one pair of wires and arbitrate access by message priority. Packet networks such as Ethernet and EtherCAT carry larger frames at higher bit rates through a switch or a chain of nodes; USB, SPI and wireless links are included for completeness. The key figure of merit is whether all nine packets of a control cycle (five states up, four commands down) fit within 1 ms with margin, together with hardware cost and robustness to motor noise. In Table XV, transfer times are for one 55-byte leg state at the rates shown.
+The key figure of merit is whether all nine packets of a control cycle (five states up, four commands down) fit within 1 ms with margin, together with cost and robustness to motor noise. In Table XII, transfer times are for one 55-byte leg state.
 
-**TABLE XV: Link options between the leg boards and the computer**
+**TABLE XII: Link options between the leg boards and the computer**
 
 | Link | Hardware cost (5 boards + computer side) | Bandwidth | Time for one 55-byte state | Fits 1 kHz with these packets? | Rating |
 | --- | --- | --- | --- | --- | --- |
-| 100 Mbit Ethernet + UDP through a switch | $44.49 plus cables | 100 Mbit/s per leg, full duplex | 9.7 µs on the wire | Yes; about 1% of each link | ●●● |
-| Full-duplex RS-485, one link per leg to the hub | ~$25–50 in transceiver chips and small boards, plus a hub-to-computer link | 5 Mbit/s per leg (Teensy UART limit [98]) | 110 µs at 5 Mbaud | Yes; 0.19 ms of each 1 ms on the wire | ●●○ fallback |
-| Half-duplex RS-485, one shared bus | 5 transceivers: $1–3 as chips, $12.50 as SparkFun breakouts | 5 Mbit/s shared | 110 µs | Barely; polling four legs takes ~0.84 ms | ●○○ |
-| CAN-FD, one shared bus | 5 × $3.95 Adafruit CAN Pal, plus a computer adapter at $35–347 | 1 Mbit/s arbitration, 5 Mbit/s data, shared | 140–170 µs (64-byte frame) | No; 1.15–1.39 ms per cycle. Fits 500 Hz at 58–69% load | ●○○ at 1 kHz, ●●○ at 500 Hz |
-| Classic CAN, one shared bus | Same as CAN-FD | 1 Mbit/s shared | 0.78–0.95 ms (7 frames) | No; 5.9–7.2 ms per cycle, so about 140–170 Hz | ✗ |
-| USB from each Teensy to the computer | Powered 7-port USB 3 hub, $45 list (seen at $29.99), plus cables | 480 Mbit/s per device | Waits for the next 125 µs USB microframe, plus driver time | Yes, but harder to bound | ●●○ to start on the bench |
-| EtherCAT | EasyCAT (LAN9252) boards at ≈$66 ex VAT (€59.50), ≈$332–402 for 5; SOEM master free under GPLv3 | 100 Mbit/s, one frame passes through every node | ~40 µs for one frame carrying every board's data | Yes, easily; 100 servo axes can run at up to 10 kHz [99] | ●○○ for a research prototype, ●●● for a product |
-| SPI | ~$0 in wires; line drivers for longer runs | 10–30 Mbit/s | 15–44 µs | Yes, on short wires | ●○○ |
-| Wi-Fi or Bluetooth | ~$12–32 per ESP32 board | Varies | Milliseconds, with spikes | No | ✗ |
+| 100 Mb/s Ethernet + UDP through a switch | $44.49 plus cables | 100 Mb/s per leg, full duplex | 9.7 µs on the wire | Yes; about 1% of each link | ●●● |
+| Full-duplex RS-485, one link per leg to the hub | ~$25–50 in transceiver chips [46] and small boards, plus a hub-to-computer link | 5 Mb/s per leg (assumed UART limit, to be measured) | 110 µs at 5 MBd | Yes; 0.19 ms of each 1 ms on the wire | ●●○ fallback |
+| Half-duplex RS-485, one shared bus | 5 transceivers | 5 Mb/s shared | 110 µs | Barely; polling four legs takes ~0.84 ms | ●○○ |
+| CAN-FD, one shared bus | 5 × $3.95 transceivers plus a computer adapter | 1 Mb/s arbitration, 5 Mb/s data, shared | 140–170 µs (64-byte frame) | No; 1.16–1.40 ms per cycle; fits 500 Hz at 58–70% load | ●○○ |
+| Classic CAN, one shared bus | Same as CAN-FD | 1 Mb/s shared | 0.77–0.94 ms (7 frames) | No; 6.1–7.4 ms per cycle, so 136–165 Hz | ✗ |
+| USB from each Teensy to the computer | Powered 7-port USB 3 hub, $45 list [47] | 480 Mb/s per device | Waits for the next 125 µs microframe, plus driver time | Yes, but harder to bound | ●●○ bench only |
+| EtherCAT | EasyCAT boards at ≈$66 ex VAT (€59.50) each [48], ≈$332–402 for 5; SOEM master free under GPLv3 [49] | 100 Mb/s, one frame through every node | ~40 µs for one frame carrying every board's data | Yes; 100 servo axes at up to 10 kHz [50] | ●○○ |
+| SPI | ~$0 in wires; line drivers for longer runs | 10–30 Mb/s | 15–44 µs | Only on short wires | ●○○ |
+| Wi-Fi or Bluetooth | An ESP32-class board | Varies | Milliseconds, with spikes | No | ✗ |
 
-### 8.4 Advantages and disadvantages of each link
+**Why the alternatives were rejected.** Full-duplex RS-485 makes the hub a relay with merge and split code and adds about 0.23 ms to the round trip (section 8.4); it remains the fallback because it needs no network stack. A shared CAN-FD or classic CAN bus cannot carry nine packets in 1 ms. USB is polled by the computer, ties every leg's ground to the computer's ground and can re-enumerate after a static discharge, so it suits only bench work. EtherCAT is built for this job but costs about eight times as much in boards and requires an SPI slave controller and a new toolchain on every leg. SPI is single-ended and corrupted by motor noise on cables, and Wi-Fi delays reach tens of milliseconds.
 
-This section expands Table XV with the cost, advantages and disadvantages of each link, in the same order.
+**Known disadvantages of the selected link.** The switch is one more powered box and a single point of failure, so every leg must fall back to damping when packets stop. UDP does not guarantee delivery: sequence numbers and a lost-packet policy are required (reuse the last command for at most two cycles, then damp after the third miss). RJ45 plugs can work loose under vibration, so latching cables and strain relief are needed. The send and receive times of Zephyr's network stack on the Teensy have not been measured. Zephyr's Apache 2.0 stack avoids the AGPL-3.0 terms of QNEthernet, the usual bare-metal stack [26], which matters only if the robot becomes a closed-source product.
 
-#### 100 Mbit Ethernet with UDP through a switch (recommended) — ●●●
+### 8.4 Latency budget
 
-**Cost:** $19.50 for five PJRC jack kits plus $24.99 for the switch, $44.49 in all before cables. The computer uses its built-in port.
+The round trip runs from the sync edge, when the legs sample, to the moment each actuator has received the command computed from those samples and replied. Table XIII compares the recommended link with the RS-485 fallback. Wire times are calculated from frame sizes and bit rates; software times are estimates for a tuned PREEMPT_RT system, and Teensy-side times are estimates for a bare-metal stack that must be re-measured under Zephyr. The actuator rows assume one 8-byte classic CAN frame each way at 1 Mb/s, one actuator per CAN port, and an immediate reply; the driver's own delay is measured in test stage 1.
 
-Advantages:
+**TABLE XIII: Latency budget for one control cycle**
 
-- Shortest wire time of the low-cost options: about 10 µs per packet, against 110 µs on RS-485 and 140–170 µs on CAN-FD.
-- Each leg has its own full-duplex port, so legs never wait for each other and there is no bus arbitration.
-- Each leg talks straight to the computer, so the hub is not a relay: no extra hop, no merge code, and about 0.23 ms less round trip than RS-485 through the hub (section 8.5).
-- Huge headroom: the 1 kHz traffic uses about 1% of each link, leaving room for 2 kHz loops, bigger packets, logging and debug streams.
-- The Teensy 4.1 already includes the Ethernet PHY; only a $3.90 jack kit is added.
-- The jacks contain isolation transformers and the pairs are differential, so the link tolerates motor noise and ground offsets.
-- Plain UDP sockets on the computer: no special drivers, the same code on Jetson, Raspberry Pi or an x86 laptop, and nearly the same on Windows, whose Winsock interface follows the BSD socket model.
-- Wireshark and `tcpdump` show every packet with timestamps, which makes debugging much easier than on a serial bus.
-- The lidar and a development laptop share the same switch; the spare port allows traffic to be monitored or recorded.
-- Readily extensible: a tail, an arm or an additional sensor board requires only one more port.
-- Two upgrade paths without new hardware: Zephyr's packet sockets (and QNEthernet on bare metal) can send raw Ethernet frames, skipping IP and UDP, and the Teensy's Ethernet MAC has IEEE 1588 timestamp hardware for PTP.
-- Commodity parts: a replacement switch or cable is available almost anywhere.
-- Zephyr's network stack is licensed Apache 2.0, so the firmware avoids the AGPL-3.0 obligations of QNEthernet, the usual bare-metal Teensy stack; this matters if the robot becomes a closed-source product.
-
-Disadvantages:
-
-- Software, not the wire, sets the latency: the Teensy's network stack and Linux receive path take tens of µs and need tuning (section 8.5).
-- The switch is one more box that needs power (a DC-DC converter from the battery) and space, and it is a single point of failure for all legs. Each leg must fall back to damping when packets stop.
-- A store-and-forward switch adds a few µs and some jitter. Low-cost unmanaged switches have no traffic priority, so a 1,500-byte lidar frame can hold the computer's port for about 12 µs.
-- RJ45 plugs are bulky and can work loose under vibration; latching cables and strain relief, or industrial M12 connectors at extra cost, are recommended.
-- UDP does not guarantee delivery, so sequence numbers, timeouts and a lost-packet policy are required (reuse the last command once, then damp).
-- Nothing in Ethernet itself aligns the legs' sampling; that is what the sync wire (or PTP) is for.
-- The Teensy port is 100 Mbit only, and running Ethernet adds some power draw and a jack to mount on every leg.
-- The send and receive times of Zephyr's network stack on the Teensy have not been measured and may differ from those of QNEthernet.
-- Cat5e cable is thicker and stiffer than a 2- or 4-wire bus harness, which matters where cables cross moving joints.
-
-#### Full-duplex RS-485, one link per leg to the hub (fallback) — ●●○
-
-**Cost:** 8 full-duplex transceiver chips such as the 10 Mbps MAX3491 [100] ($2.96 each at 1,000-unit list price, more for a few) on custom boards, about $25–50 in all. Pairs of $12.50 half-duplex SparkFun breakouts also work but cost about $200 for 16. The hub still needs its own link to the computer, such as one more $3.90 Ethernet kit.
-
-Advantages:
-
-- Each leg has its own two wire pairs, so there is no arbitration and the timing is identical every cycle.
-- The Teensy's hardware UART and DMA move the bytes; no network stack, so software latency is a few µs and very predictable.
-- Thin, light cabling: two twisted pairs plus ground per leg.
-- Differential signaling tolerates motor noise over several metres.
-- Teensy 4.1 has 8 UARTs, so the hub can serve four legs with ports to spare.
-- Low-cost transceiver chips; a USB-to-RS-485 adapter allows a laptop to monitor the bus.
-- Full duplex: the hub can send commands while legs send state.
-- No switch to power, buy or fail.
-
-Disadvantages:
-
-- Over ten times slower on the wire than Ethernet: 110 µs per state packet at 5 Mbaud, and the round trip is about 0.23 ms longer.
-- 5 Mbaud is near the Teensy's UART ceiling (6 Mbaud is marginal), so there is little room for bigger packets or a 2 kHz loop.
-- The hub becomes a relay: an extra hop, merge and split code to write, and a single point of failure in software as well as hardware.
-- Common MAX485 modules are half-duplex and rated at 2.5 Mbit/s, so fast full-duplex chips on custom boards are likely required.
-- Needs termination resistors, fail-safe biasing and a shared ground reference; mistakes cause intermittent errors.
-- Framing, CRC checks and error resynchronization must be implemented by hand.
-- Star wiring from the hub means four cable runs converging on one board.
-
-#### Half-duplex RS-485, one shared bus — ●○○
-
-**Cost:** 5 transceivers, $1–3 each as chips or $12.50 each as SparkFun breakouts ($62.50).
-
-Advantages:
-
-- Fewest wires: one twisted pair daisy-chained through the body.
-- Lowest hardware cost; the same bus style as Dynamixel and Unitree actuators.
-- Simple master-slave polling from the hub; straightforward to analyze.
-
-Disadvantages:
-
-- Polling four legs (command, reply and two turnarounds each) takes about 0.84 ms of every 1 ms cycle at 5 Mbaud.
-- Legs are served one after another, so without the sync wire they also sample at different times.
-- Bus turnaround timing (driver enable and disable) is difficult to tune at high baud rates.
-- One stuck transmitter or broken wire takes down every leg at once.
-- Termination and biasing still required.
-
-#### CAN-FD, one shared bus — ●○○ at 1 kHz, ●●○ at 500 Hz
-
-**Cost:** 5 × $3.95 Adafruit CAN Pal transceivers ($19.75, 5 Mbit/s data phase), plus a computer adapter: $54.95 Waveshare isolated 2-channel CAN-FD HAT [101] for a Pi, $35 CANable 2.0 [102] (CAN-FD support still in beta), or $347 PEAK PCAN-USB FD [103].
-
-Advantages:
-
-- Arbitration, CRC, automatic retransmission, error counters and bus-off handling are all in hardware.
-- Multi-drop: one twisted pair through every node.
-- Very noise-tolerant and proven in cars and industrial machines.
-- The Teensy's FlexCAN hardware has receive mailboxes, a FIFO and a timestamp on every frame.
-- Same skills and tools (`candump`, SocketCAN) as CAN actuators, so one bus type for the whole robot.
-- SocketCAN on Linux is standard and simple to use from C++.
-- Message IDs set priority, so an e-stop frame always wins arbitration.
-- Hardware filters keep unwanted frames off the CPU.
-
-Disadvantages:
-
-- Shared bandwidth: the nine packets need 1.15–1.39 ms per cycle at 1 Mbit/s arbitration and 5 Mbit/s data, so 1 kHz does not fit; 500 Hz uses 58–69% of the bus.
-- Only one of the Teensy's three CAN ports (CAN3) supports CAN-FD, and CAN actuators may need the other two.
-- Frame sizes jump in steps (48, 64 bytes), so a 55-byte state uses a 64-byte frame.
-- The computer needs an adapter. USB adapters add USB polling and driver delay, and the well-supported CAN-FD ones are expensive.
-- Data rates above 5 Mbit/s need better transceivers and short, careful stubs.
-- Bit timing, sample points and termination take tuning.
-- Under load, lower-priority nodes wait for the bus, so jitter grows with traffic.
-
-#### Classic CAN, one shared bus — ✗ at 1 kHz
-
-**Cost:** same transceivers ($3.95 each) and adapters as CAN-FD; the $35 CANable 2.0 handles classic CAN at up to 1 Mbit/s.
-
-Advantages:
-
-- All of CAN's robustness, the least expensive adapters and the widest tool support.
-- Fine for slow traffic such as battery, temperature and fault messages.
-
-Disadvantages:
-
-- Only 8 bytes per frame: one 55-byte state needs 7 frames, and all nine packets need 5.9–7.2 ms per cycle, so the bus tops out around 140–170 Hz.
-- No room to grow; even 500 Hz does not fit.
-
-#### USB from each Teensy to the computer — ●●○ to start on the bench
-
-**Cost:** a powered 7-port USB 3 hub ($45 list, seen at $29.99 [104]) plus cables; no extra parts on the Teensy.
-
-Advantages:
-
-- No extra hardware: the Teensy's native 480 Mbit/s USB port is already there.
-- Fastest path to initial development; each board appears as `/dev/ttyACM*` or a raw HID device.
-- High bandwidth for streaming debug data and logs.
-- Power and data on one cable during bench tests.
-- Firmware uploads over the same cable.
-
-Disadvantages:
-
-- USB is polled by the computer: each transfer waits for the next 125 µs microframe, then passes through the Linux USB and serial drivers, so delay and jitter are harder to bound than on Ethernet.
-- USB connectors are not built for vibration, and motor noise or static can cause a disconnect and re-enumeration in the middle of a stride.
-- Not isolated: USB ties every leg's ground to the computer's ground, inviting ground loops with the motor supply.
-- Usually shares the computer's USB controller and bandwidth with the depth camera.
-- Needs udev rules so each leg keeps the same device name.
-- No time synchronization of its own; the sync wire is still required.
-
-#### EtherCAT — ●○○ for a research prototype, ●●● for a product
-
-**Cost:** one LAN9252-based slave board per node, such as EasyCAT [105] at ≈$66 ex VAT (€59.50; ≈$80 or €72 incl. VAT), about $332–402 for five. The SOEM [106] master is free under GPLv3 for evaluation; its commercial license starts at ≈$547 (€490) per year plus a ≈$3,351 (€3,000) sign-up fee. The computer's Ethernet port becomes dedicated to EtherCAT, so the lidar needs a second port.
-
-Advantages:
-
-- Built for exactly this job: industrial motion control with hard real-time cycles; 1,000 digital I/O in about 30 µs, 100 servo axes at up to 10 kHz.
-- Distributed clocks keep every node within well under 1 µs of each other, with no extra sync wire.
-- Line topology: one cable daisy-chains through the legs, no switch.
-- Each node reads and writes its data as the frame passes through, in hardware.
-- Built-in diagnostics: the working counter in every frame flags any cycle in which a node missed its data.
-- Many commercial servo drives speak EtherCAT, so it opens a path to industrial actuators.
-- The master is software on a normal Ethernet port.
-
-Disadvantages:
-
-- About $66–80 per node (€59.50–72), or $332–402 for five, against $44.49 for the Ethernet jack kits and switch together.
-- The Teensy has no EtherCAT controller; it talks to the LAN9252 over SPI, adding code and latency, and the EasyCAT is an Arduino-shield board that must be wired to a Teensy by hand.
-- Steep learning curve: ESI device-description files, the INIT/PRE-OP/SAFE-OP/OP state machine, process-data mapping and EEPROM setup.
-- SOEM's free version is GPLv3 and meant for evaluation; a product needs the paid license or another master.
-- A dedicated network port for EtherCAT, so the lidar needs another (a ~$11–15 USB 3 gigabit adapter).
-- Small hobbyist community compared with UDP.
-
-#### SPI — ●○○
-
-**Cost:** wires only for short runs; line drivers (for example RS-422 chips) for anything longer.
-
-Advantages:
-
-- Fast and simple: 10–30 MHz clocks move 55 bytes in 15–44 µs, full duplex, with DMA on both ends.
-- Deterministic, because the master sets the clock.
-- No protocol stack at all.
-
-Disadvantages:
-
-- Single-ended and meant for a few centimetres on one circuit board; motor noise corrupts it on cables.
-- The Teensy has little library support as an SPI slave.
-- From Linux user space, each `spidev` transfer costs tens of µs of overhead, and the SPI pins must be enabled in the device tree.
-- One chip-select line per leg, and no error checking unless a CRC is added.
-
-#### Wi-Fi or Bluetooth — ✗ for control
-
-**Cost:** about $12–32 for an ESP32 board.
-
-Advantages:
-
-- No cables; fine for teleoperation, telemetry and a handheld remote.
-
-Disadvantages:
-
-- Delays of milliseconds with spikes of tens of ms and occasional dropouts.
-- Shares the air with every other device; interference changes from room to room.
-- Unsuitable for closing any control loop.
-
-### 8.5 Latency budget
-
-A latency budget allocates the time available in one control period among the steps of a round trip, so that the total can be checked against the period before hardware is built. Here the round trip runs from the sync edge, when the legs sample their sensors, to the moment each leg applies the new command computed from those samples. If the round trip is shorter than one period, the controller always acts on data that is at most one cycle old. Table XVI compares the recommended link with the RS-485 fallback. Wire times are calculated from frame sizes and bit rates; software times are estimates for a tuned PREEMPT_RT system. Teensy-side software times are estimates for a bare-metal network stack and should be re-measured under Zephyr. The actuator bus inside each leg is the same for both and is not included.
-
-**TABLE XVI: Round-trip latency budget for one control cycle**
-
-| Step | Ethernet, leg straight to computer (recommended) | RS-485 through the hub |
+| Step | Ethernet, leg straight to computer (selected) | RS-485 through the hub |
 | --- | --- | --- |
-| Sample sensors on the sync edge, take latest actuator replies | 20 µs | 20 µs |
+| Sample on the sync edge, take the latest actuator replies | 20 µs | 20 µs |
 | Pack and send on the Teensy | 10 µs | 10 µs |
 | Leg → next stop on the wire | 15 µs (switch included) | 110 µs (to the hub) |
 | Hub merges four legs and the IMU | — | 10 µs |
@@ -793,584 +443,137 @@ A latency budget allocates the time available in one control period among the st
 | Computer → hub | — | 20 µs |
 | Hub splits commands | — | 10 µs |
 | Wire to the leg | 12 µs (switch included) | 80 µs |
-| Leg unpacks and applies | 10 µs | 10 µs |
-| **Round trip** | **197–447 µs** | **430–680 µs** |
-| Spare time in a 1 ms cycle | 553–803 µs | 320–570 µs |
+| Leg unpacks the command | 10 µs | 10 µs |
+| **Network round trip** | **197–447 µs** | **430–680 µs** |
+| Command frame to the actuator | 111–135 µs | 111–135 µs |
+| Actuator reply back at the leg | 111–135 µs | 111–135 µs |
+| **Sync edge to actuator reply** | **419–717 µs** | **652–950 µs** |
+| Spare time in a 1 ms cycle | 283–581 µs | 50–348 µs |
 
-Both fit a 1 kHz loop with one cycle of delay. Ethernet saves about 0.23 ms per cycle, which is room for a heavier controller. A 2 kHz loop needs the whole round trip under 0.5 ms: Ethernet leaves about 350 µs for the controller, RS-485 only about 120 µs. The actual value should be measured by toggling a pin on a leg at the sync edge and again when the command is applied, and reading the interval on an oscilloscope.
+Both fit a 1 kHz loop with one actuator per CAN port, although the RS-485 fallback can leave as little as 50 µs. Two actuators on one port push the Ethernet total to 641–987 µs, which leaves no margin. A 2 kHz computer loop does not fit with classic CAN actuators; a 2 kHz leg-local impedance loop would need only the 222–270 µs CAN exchange inside each 500 µs period. The actual value should be measured by toggling a pin on a leg at the sync edge and again when the actuator reply arrives.
 
 **Recommended Ethernet tuning:**
 
-- Static IP addresses and permanent ARP entries (`ip neigh add <ip> lladdr <mac> dev eth0 nud permanent`) should be configured, so that no packet waits for address resolution.
-- Interrupt coalescing should be disabled on the computer's network port (`ethtool -C eth0 rx-usecs 0`, where the driver allows it), since coalescing can hold packets for tens of µs.
-- On PREEMPT_RT, the network interrupt thread should run at a real-time priority above the control thread and be kept off other busy cores.
-- All five packets should be read with one `recvmmsg` call; the controller waits until all five arrive or a deadline passes, then runs with the newest data available.
-- Energy-Efficient Ethernet should be disabled where the hardware allows it (`ethtool --set-eee eth0 eee off`), since link wake-up adds delay.
-- The lidar should send unicast to the computer's address, since broadcast traffic would flood every Teensy port.
-- If lidar bursts add measurable jitter, the lidar should move to a USB 3 gigabit adapter (~$11–15), or a managed switch with traffic priority should be used.
-- On the Teensy, a static IP should be used and the network stack should never be called from inside an interrupt; the sync interrupt should wake a high-priority Zephyr thread, for example through a semaphore, and that thread sends the packet.
+- Static IP addresses and permanent ARP entries (`ip neigh add <ip> lladdr <mac> dev eth0 nud permanent`), so that no packet waits for address resolution.
+- Interrupt coalescing disabled on the computer's port (`ethtool -C eth0 rx-usecs 0`, where the driver allows it).
+- The network interrupt thread at a real-time priority above the control thread on PREEMPT_RT.
+- All five packets read with one `recvmmsg` call; the controller runs when all five arrive or a deadline passes.
+- Energy-Efficient Ethernet disabled (`ethtool --set-eee eth0 eee off`).
+- On the Teensy, the network stack is never called from an interrupt; the sync interrupt wakes a high-priority thread, which sends the packet.
 
-### 8.6 Time synchronization
+### 8.5 Time synchronization
 
-Each processor keeps time with its own quartz crystal oscillator, and no two crystals run at exactly the same frequency; a typical tolerance is about ±20 parts per million (ppm). Two boards that never re-synchronize can therefore drift apart by up to 40 µs every second, which would misalign the legs' measurements within seconds. A time-synchronization method corrects this drift, either by distributing a common timing signal or by exchanging timestamped messages and estimating each clock's offset. Methods differ in accuracy, hardware cost, and whether they provide absolute world time (UTC) or only agreement between boards. The robot requires its boards to agree with each other, not with absolute world time; a pulse every millisecond limits drift to about 40 ns between pulses. Table XVII compares the methods.
+Each processor keeps time with its own crystal, typically within about ±20 parts per million, so two boards can drift apart by 40 µs every second (calculated). The robot needs its boards to agree with each other, not with world time. A pulse every millisecond limits the drift to about 40 ns between pulses.
 
-The recommended method is the hub's 1 kHz sync wire, with the pulse number (`tick`) carried in every packet. PTP can be added later to eliminate the wire or to place the lidar on the same clock.
-
-**TABLE XVII: Time-synchronization methods**
-
-| Method | Cost | Agreement between boards | Gives world time? | Rating |
-| --- | --- | --- | --- | --- |
-| Sync wire from the hub | ~$0 | Tens of ns (6.7 ns timer steps plus about 5 ns of cable delay per metre) | No | ●●● |
-| PTP (IEEE 1588) over the leg Ethernet | $0 in parts; requires implementation effort | Sub-µs with hardware timestamps; worse through a switch that does not support PTP | Optional | ●●○ |
-| Software timestamps over UDP (NTP-style ping-pong) | $0 | Tens of µs (estimate), limited by software jitter | No | ●●○ for logs |
-| NTP or chrony to a development laptop | $0 | Around a millisecond over Wi-Fi | Yes | ●●○ for logs |
-| GPS pulse-per-second | $76.50 [107] (SparkFun NEO-M9N, 30 ns pulse accuracy) | ~30 ns to UTC, outdoors only | Yes | ●○○ |
-| GPS-disciplined oscillator | ≈$173–446 net (€155–399) [108] (Leo Bodnar; 1 PPS output from ≈$251) | Lab-grade reference | Yes | ✗ |
-| Chip-scale atomic clock | Microchip SA65 [109], quote only; the first such clock launched at about $1,500 in 2011 [110] | Drifts less than 0.9 ppb per month; under 295 mW [111] | Holds time for days without GPS | ✗ |
-
-**Sync-wire operation:**
+The selected method is the hub's 1 kHz sync wire, with the pulse number (`tick`) carried in every packet:
 
 1. The hub's timer toggles an output pin every 1 ms by output compare, with no software in the timing path.
-2. Each leg's timer captures the edge by input capture and starts its sensor reads with DMA or a top-priority interrupt.
+2. Each leg's timer captures the edge by input capture and starts its cycle from a top-priority interrupt.
 3. Each leg counts pulses and puts the count in the `tick` field of every packet, so the computer groups packets by tick.
 4. If pulses stop for 3–5 ms, the legs fall back to their own timers, switch to damping and set a fault flag.
-5. The hub sends its tick with the IMU packet. The computer fits a running line between tick and its own clock, which puts camera and lidar timestamps on the same time base.
+5. The hub sends its tick with the IMU packet, and the computer fits a running line between tick and its own clock.
 
-The sync signal should run on a twisted pair with its ground, or be driven differentially with an RS-485 transceiver at each end, so that motor noise cannot produce a false edge. Input-pin hysteresis should be enabled.
+The sync signal runs on a twisted pair, driven differentially with an RS-485 transceiver at each end, and the input pin's hysteresis is enabled, so that motor noise cannot produce a false edge. The Teensy's 150 MHz timers step every 6.7 ns, and the Cortex-M7 enters an interrupt in 12 cycles (20 ns at 600 MHz), so the expected skew between legs is tens of nanoseconds; the requirement is below 1 µs (Requirements page, CTL-03).
 
-#### Sync wire (recommended) — ●●●
+**TABLE XIV: Time-synchronization methods**
 
-Advantages:
-
-- Costs nothing but one wire.
-- Hardware does the work (output compare at the hub, input capture at each leg), so software delays never touch the timing.
-- Every leg samples at the same instant, which is the property the estimator requires.
-- Works with any link (Ethernet, RS-485, CAN, USB) and on any microcontroller with a timer.
-- Doubles as a heartbeat: no pulses means the hub or wiring failed.
-- Not affected by network load.
-
-Disadvantages:
-
-- One more wire to route to each leg, and a single-ended wire is susceptible to motor noise.
-- Gives a shared tick, not absolute time; the computer maps ticks to its clock in software.
-- The computer is not on the wire, so its own timestamps are only as good as that mapping (tens of µs).
-- The hub is a single point of failure for timing (legs fall back to their own timers).
-
-#### PTP (IEEE 1588) — ●●○
-
-Advantages:
-
-- No extra wires; runs over the existing Ethernet.
-- A true shared clock with absolute time, not merely a tick.
-- Hardware timestamps on the Teensy's Ethernet MAC and on STM32H7 chips; MCU stacks such as flexPTP [112] report better than 100 ns.
-- Standard on Linux (`ptp4l`), and the Livox Mid-360 accepts PTP, so the lidar can share the clock.
-
-Disadvantages:
-
-- No maintained, ready-made PTP library for the Teensy; QNEthernet's IEEE 1588 API has not been released [113], and Zephyr's PTP support has not been evaluated with the Teensy's Ethernet driver, so PTP may have to be written against the hardware.
-- Low-cost switches are not PTP-aware, and their queueing delays reduce accuracy.
-- The computer's network port needs hardware timestamping for good results (check with `ethtool -T`).
-- Synchronizes clocks but not sampling; each sample must still be scheduled from the synchronized clock.
-- More moving parts: a clock-servo loop, path-delay measurement and master selection.
-
-#### Software timestamps and NTP — ●●○ for logs
-
-Advantages:
-
-- Free, no hardware, works over any link including Wi-Fi.
-- Sufficient to align logs from the robot and a development laptop.
-
-Disadvantages:
-
-- Limited by software jitter: tens of µs on a wired link, about a millisecond over Wi-Fi.
-- Not good enough to align samples across legs.
-
-#### GPS pulse-per-second — ●○○
-
-Advantages:
-
-- World time (UTC) to about 30 ns outdoors, for $76.50.
-- Lines up logs between several robots or with external recordings.
-- The Livox Mid-360 accepts GPS time [114].
-
-Disadvantages:
-
-- Requires open sky; unusable indoors, where most testing takes place.
-- The antenna must be mounted on top of the robot with a clear view of the sky.
-- Adds nothing to leg-to-leg agreement that the sync wire does not already give.
-
-#### GPS-disciplined oscillator and chip-scale atomic clock — ✗
-
-Advantages:
-
-- A GPSDO is an excellent bench reference for testing other clocks.
-- A chip-scale atomic clock keeps absolute time for days without GPS; it is built for satellites, military radios and underwater gear.
-
-Disadvantages:
-
-- About $173–446 (€155–399) for a GPSDO; the atomic clock is quote-only and costs far more.
-- Both solve a problem this robot does not have: its boards need to agree with each other, which the sync wire achieves at no cost.
-
-### 8.7 Timing hardware in the microcontrollers
-
-A microcontroller measures time with hardware counters clocked from its oscillator, and the counter clock sets the timing resolution: a 150 MHz timer advances every 6.7 ns. Precise timing therefore comes from these hardware timers, not from software speed. A timer can record the count at which an input edge arrives (input capture) or switch an output pin when the count reaches a set value (output compare), with no CPU involvement, so interrupt latency does not affect the result. Some MCUs also timestamp Ethernet frames in hardware, which enables network clock synchronization with IEEE 1588 (PTP). Table XVIII compares these features across the candidate boards.
-
-**TABLE XVIII: Timing hardware in the candidate microcontrollers**
-
-| Board | Core clock (cycle counter step) | Finest timer step | Capture / compare | Ethernet timestamps | Notes | Rating |
-| --- | --- | --- | --- | --- | --- | --- |
-| Teensy 4.1 | 600 MHz (1.67 ns; `ARM_DWT_CYCCNT` wraps every 7.16 s) | 6.7 ns (150 MHz timers) | Yes: QuadTimer, FlexPWM, GPT; XBAR routes signals between peripherals; DMA on timer events | IEEE 1588 timer in the Ethernet MAC; no ready-made PTP library | FlexCAN timestamps every frame | ●●● |
-| STM32 Nucleo-H753ZI | 480 MHz (2.1 ns) | 2.1 ns (high-resolution timer); 4.2 ns on general timers | Yes | Yes, with PTP stacks such as flexPTP | On-board debugger | ●●● |
-| STM32 Nucleo-G474RE | 170 MHz (5.9 ns) | 184 ps (high-resolution timer) | Yes | No Ethernet | Best for motor-drive PWM | ●●○ |
-| Raspberry Pi Pico 2 (RP2350) | 150 MHz (6.7 ns) | 6.7 ns (PIO reads pins every cycle) | Through PIO and PWM | No Ethernet | PIO can implement custom sync and serial links | ●●○ |
-| ESP32-S3 | 240 MHz (4.2 ns) | 12.5 ns (80 MHz timers) | Yes (MCPWM capture) | No Ethernet controller | Wi-Fi interrupts add jitter | ●○○ |
-| ATmega328P (Arduino Uno) | 16 MHz (62.5 ns) | 62.5 ns | Yes (Timer1 input capture) | No | Even this can follow a 1 kHz sync wire | ●○○ |
-
-The Cortex-M7 enters an interrupt in 12 cycles, about 20 ns at 600 MHz; on the Teensy, peripheral bus delays and application code add more, so latency should be measured with a GPIO pin and an oscilloscope.
-
-**Applicability to other microcontrollers:** any board with input capture and output compare can run the sync wire, down to a $5 Pico 2 or an Arduino Uno. The Teensy's advantages are the 600 MHz core for the leg math, Ethernet with timestamp hardware, and three CAN ports on one $31.50 board.
-
-### 8.8 Required timing resolution
-
-Timing requirements in the robot span about six orders of magnitude, from nanoseconds for signal edges to milliseconds for perception, and each level is delivered by a different mechanism. Hardware peripherals act within nanoseconds without software involvement; interrupt handlers on a microcontroller respond within microseconds; a real-time Linux thread meets deadlines within tens of microseconds; and ordinary software runs at millisecond scale. Matching each function to the least expensive mechanism that meets its requirement avoids paying for precision the robot cannot use. Table XIX summarizes the levels, what provides them and where the robot uses each.
-
-**TABLE XIX: Timing levels and their uses on the robot**
-
-| Timing level | Typical jitter | What delivers it | Extra cost | Use on the robot |
-| --- | --- | --- | --- | --- |
-| Nanoseconds | 1–100 ns | Timer capture and compare, DMA, PWM hardware, the sync wire, FPGA logic | $0 in every MCU here; FPGA boards $129–349 | Sample alignment, PWM, encoder edges |
-| Below a few µs | ~0.02–5 µs | Interrupts on the Teensy, under Zephyr or bare metal | $0 | Leg control loop at 1–2 kHz |
-| Tens of µs | 10–100 µs | PREEMPT_RT Linux thread; Xenomai 4 measured 7.7 µs worst case | $0 | Balance loop on the computer |
-| Milliseconds | 1 ms and worse | Stock Linux, USB, Wi-Fi, neural-network inference | $0 | Perception, planning, telemetry |
-
-**Value of nanosecond-level timing on the central computer:** none. No operating system provides nanosecond control loops on a general-purpose computer, and the robot could not exploit one: actuator buses take tens to hundreds of µs per frame, sensors sample at kilohertz rates, and the legs respond mechanically in milliseconds. Nanosecond resolution matters only for when data are sampled and timestamped, and every microcontroller evaluated already provides that in hardware at no cost. The budget is better spent on actuators; a faster computer increases perception throughput but does not reduce control latency.
-
-### 8.9 Keeping ML and DSP off the control path
-
-- The 1 kHz control thread never waits for neural networks, perception or logging. It takes the newest result if there is one and otherwise keeps using the last.
-- Neural networks output targets (footholds, a terrain height map, a velocity command), never motor torques.
-- Every result carries the timestamp of the sensor data it came from. The control thread ignores results older than a limit, such as 200 ms, and falls back to a blind gait at reduced speed.
-- Perception and neural networks run at normal priority, on cores outside the isolated control cores, and on the GPU where possible.
-- Small results pass through a lock-free latest-value mailbox (below), and images and point clouds pass between processes through iceoryx2 (section 7.4).
-- DSP that one leg needs (filters, velocity estimates, contact detection, small FFTs on motor current) runs on that leg's MCU with CMSIS-DSP. Body-wide or heavy DSP, such as sound direction finding, runs in an ordinary computer thread.
-
-```cpp
-#include <atomic>
-#include <cstdint>
-
-// Triple buffer: one writer thread (e.g. neural network), one reader thread (control).
-// Neither side ever blocks; the reader always gets the newest complete value.
-template <typename T>
-class LatestValue {
-public:
-    void write(const T& value) {                     // writer thread only
-        buf_[back_] = value;
-        const uint8_t old = mid_.exchange(back_ | kFresh, std::memory_order_acq_rel);
-        back_ = old & kIndex;
-    }
-
-    bool read(T& out) {                              // reader thread only
-        if (!(mid_.load(std::memory_order_relaxed) & kFresh)) return false;  // nothing new
-        const uint8_t old = mid_.exchange(front_, std::memory_order_acq_rel);
-        front_ = old & kIndex;
-        out = buf_[front_];
-        return true;
-    }
-
-private:
-    static constexpr uint8_t kIndex = 0x3, kFresh = 0x4;
-    T buf_[3]{};
-    uint8_t back_ = 0, front_ = 1;                   // owned by writer / reader
-    std::atomic<uint8_t> mid_{2};                    // shared slot
-};
-```
-
----
-
-## 9. Perception sensors
-
-### 9.1 Depth cameras
-
-A depth camera measures the distance to every pixel in its view and outputs a depth image, which the robot uses to find footholds and obstacles. Three principles are common. Stereo cameras match features between two offset images and compute distance by triangulation; active stereo adds an infrared pattern projector so that featureless surfaces still produce matches. Time-of-flight (ToF) cameras measure the travel time of modulated infrared light, giving dense depth at short range but often performing poorly in direct sunlight. Neural stereo, used by the ZED cameras, estimates depth with a neural network and requires a GPU. Table XX compares the candidates by cost, method, range, resolution, built-in IMU and software support.
-
-The RealSense D435i is the recommended camera: a low-risk choice with the largest user community and an open-source C++ SDK. The Orbbec Gemini 335 offers better value: lower cost, longer range, and suitability for indoor and outdoor use. Both include an IMU and global-shutter depth sensors, which matter on a robot that vibrates as it walks.
-
-**TABLE XX: Depth cameras**
-
-| Camera | Cost | Depth method | Range | Depth resolution | IMU | Interface and C++ SDK | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Orbbec Gemini 335 [115] | $264 list; $304 incl. US tariffs [116] | Active + passive stereo | 0.1–20 m | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | Lowest cost of the leading options; long range; works in sunlight; dust-rated; light (97 g) | Smaller user community than RealSense; price rises with US tariffs | ●●● |
-| RealSense D435i [117] | $351.11 (in stock); resellers up to $550 [118] | Active IR stereo | ~0.2–10 m, best under 3 m | 848×480 @ 90 fps, 1280×720 @ 30 fps | Yes | USB 3, librealsense (open source) | Largest body of examples and drivers; open-source SDK; 90 fps mode | Best accuracy only under 3 m; supplier changed when RealSense became independent of Intel in July 2025 [119] | ●●● |
-| Orbbec Gemini 335L [120] | $359 list | Active + passive stereo, 95 mm baseline | Longer than the 335 | 1280×800 @ 30 fps | Yes | USB 3, Orbbec SDK | IP65; global-shutter color; better at 2–6 m | Higher cost than the 335 | ●●○ |
-| Luxonis OAK-D Pro W | $449 [121] | Active stereo + IR night light | Medium | 1280×800 | Yes | USB 3, DepthAI (C++ and Python) | Runs neural networks on the camera, so a smaller computer can cope; very wide view; IR illumination | Higher cost; medium range | ●●○ |
-| Stereolabs ZED 2i [122] | $499 | Passive stereo + neural depth | Up to 20 m | Up to 2208×1242 | Yes, plus magnetometer and barometer | USB 3, ZED SDK needs an NVIDIA GPU | IP66; excellent outdoors; extra magnetometer and barometer | ZED SDK requires an NVIDIA GPU, so Jetson only | ●●○ with Jetson |
-| Stereolabs ZED Mini [122] | $399 | Passive stereo | 0.1–15 m [123] | 2208×1242 @ 15 fps | Yes | USB-C, NVIDIA GPU required | Lightest ZED (63 g) | Requires an NVIDIA GPU; 15 fps at full resolution | ●●○ with Jetson |
-| Stereolabs ZED X Mini | from $549 [124] + capture card | Global-shutter stereo | 0.08–12.5 m | 1920×1200 | Yes | GMSL2, Jetson only | Most vibration-proof; global-shutter stereo | GMSL2 needs a capture card and extra cabling; Jetson only | ●○○ |
-| Luxonis OAK-D Lite | $149.95 list [125] (discontinued at SparkFun) | Passive stereo + on-camera AI | Short to medium | 640×480 | Varies | USB-C, DepthAI | Lowest-cost stereo option; on-camera AI | Struggles on blank walls and floors; low resolution; discontinued at SparkFun | ●○○ |
-| Orbbec Femto Bolt [126] | $418 | Time of flight | 0.25–5.5 m | 1024×1024 @ 15 fps | Yes | USB-C, Orbbec SDK | Dense time-of-flight depth | Indoor only; heavy (335 g) | ✗ |
-| Arducam ToF [127] | $49.99 | Time of flight | 2 m or 4 m modes | 240×180 @ 30 fps | No | MIPI CSI (Raspberry Pi, Jetson) | Low-cost close-range foothold or obstacle sensor | No IMU; low resolution; short range | ●○○ as a second sensor |
-
-Also in the RealSense family: the D457 (GMSL2, IP65, $499 list [128]) and the D405 for 7–50 cm close range.
-
-### 9.2 Lidar operating principles and types
-
-A lidar (light detection and ranging) measures range by emitting near-infrared laser light and timing its return, either as a short pulse (pulsed time of flight) or as a frequency-modulated continuous wave (FMCW), whose returning signal also encodes the target's velocity [129]. Lidars are further classified by how they steer the beam across the scene: mechanical spinning heads, rotating mirrors, microelectromechanical (MEMS) mirrors, flash illumination without scanning, and optical phased arrays (OPA) that steer the beam electronically [129][130]. The steering method sets the field of view, the point pattern, the number of moving parts and the cost: spinning units cover 360° horizontally with a high signal-to-noise ratio but wear and are larger, whereas solid-state designs are smaller and less costly to produce but cover a narrower field [130]. Most low-cost lidars operate at 905 nm, where inexpensive silicon detectors work, while 1550 nm lidars need indium gallium arsenide (InGaAs) detectors but may emit about 20 times more power within eye-safety limits, which extends their range [129][130]. Livox lidars scan in a non-repetitive pattern that covers more of the field of view the longer points are accumulated, whereas multi-line spinning lidars leave fixed gaps between their scan lines however long they scan [131]. Table XXI compares these types for localization on a walking robot.
-
-A 3D lidar with a wide vertical field of view and a built-in IMU should be used, in one of two architectures: a rotating-mirror hemispherical scanner such as the Unitree L2, or a non-repetitive scanner such as the Livox Mid-360. Both are Class 1 eye-safe units costing $419–979 (section 9.4), and both cover 360° horizontally, which gives scan matching structure on every side of the robot. Multi-beam spinning lidars are the runner-up: mature and supported by every mapping package, but heavier, more power-hungry and, at research grade, sold by quotation. A 2D lidar is unsuitable as the main sensor because its single scan plane tilts with the body. The remaining types also fall short for this robot: MEMS and flash lidars have limited fields of view and range, OPA lidars are not yet commercially available, and FMCW lidars depend on high-quality lasers with a long coherence length [129].
-
-**TABLE XXI: Lidar types**
-
-| Type | Typical cost | Beam steering | Field of view | Point pattern | Advantages | Disadvantages | Examples in this study | Rating for this robot |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2D triangulation | ~$116 | Spinning head; range from the position of the returned spot on an image sensor | 360° in one plane | One fixed scan line | Lowest cost; simple serial output | Range error grows with distance; 12 m class range; the single plane tilts with the body | RPLIDAR A1M8 | ●○○ |
-| 2D time of flight | ≈$148–770 | Spinning head; pulsed time of flight | 360° in one plane | One fixed scan line | Longer range than triangulation (30–40 m for the RPLIDAR S2 and S3); some are read through a plain UART | The single plane tilts with the body; 4,500–32,000 points/s | LD19, RPLIDAR S2 and S3 | ●○○ |
-| 3D multi-beam spinning | Quote only; used research-grade units ~$2,200–6,000 | Rotating head carrying 32–128 laser channels [132] | 360° × 90° for the Ouster OS0 | Fixed lines repeated every rotation | Mature; high signal-to-noise ratio over a wide field [129]; supported by every lidar mapping package | Moving parts wear and limit life; larger and costlier [130]; fixed gaps between lines; 14–20 W and at least 430 g for the Ouster OS0 [132] | Ouster OS0 | ●●○ |
-| Rotating-mirror hemispherical | $419 | Brushless rotating-mirror scanning with time-of-flight ranging [133] | 360° × 96° | Hemispherical sweep | Lowest cost and widest vertical field of the 3D lidars evaluated; 0.05 m blind zone; built-in IMU [133] | 64,000 effective points/s, so scans are sparse at range; 15 m range at 10% reflectivity; covers the hemisphere above its base, so it is tilted forward to see the ground ahead | Unitree L2 | ●●● |
-| Non-repetitive scanning (hybrid solid-state) | ≈$825–979 | Livox scanning optics with a pattern that does not repeat between frames [131] | 360° × 44–59° | Coverage grows with accumulation time [131] | No fixed gaps as points accumulate; 200,000 points/s, 40 m at 10% reflectivity, IP67 and PTP for the Mid-360 [134] | A single 100 ms frame is sparse and irregular; some mapping packages, such as LIO-SAM, support only mechanical spinning lidars [135] | Livox Mid-360 and Mid-360L | ●●● |
-| MEMS mirror | Not evaluated | A microelectromechanical mirror steers the beam; the scan path can be changed in operation [129] | Limited [130] | Programmable raster | Near-solid-state; small and low cost in volume [130] | Limited field of view and range [130]; still has moving parts [129] | None | ●○○ |
-| Flash | Not evaluated | No scanning: one diffused laser pulse lights the whole scene, imaged by a detector array [129] | Limited [129] | Whole frame at once | Truly solid-state; no motion distortion within a frame [129]; very small and low cost [130] | Range usually below 100 m and suited to indoor or mid-distance use, because eye-safety limits spread one pulse over the whole scene [129][130] | None | ●○○ |
-| Optical phased array (OPA) | Not available | Electronic beam steering with no moving parts [129] | — | — | Fully solid-state | Still experimental, with no commercial product at the time of the cited reviews [129][130] | None | ✗ |
-| FMCW (coherent) | Not evaluated | Coherent ranging, combined with any steering method | Varies | Varies | Measures the range and radial velocity of every point; resists sunlight and interference from other lidars; needs less emitted power [129] | Requires high-quality lasers with a long coherence length [129] | None | ✗ for now |
-
-### 9.3 Lidar requirements for localization and mapping
-
-Localization is the estimation of the robot's position and orientation in a map, and lidar supports it in two ways: lidar odometry, which aligns each new scan with recent scans to track motion, and map-based localization, which aligns scans with a map built earlier. Both rely on scan registration, typically a variant of the iterative closest point (ICP) algorithm, which succeeds only if each scan contains enough well-distributed structure, such as walls, poles and ground, measured at known times. A walking robot adds two difficulties: the body pitches and rolls with every step, and each scan is collected over tens of milliseconds while the sensor moves, so every point must be corrected to a common instant, a step called deskewing, using an IMU or a motion model [136][137]. At an assumed body rotation rate of 1 rad/s, a 10 Hz scan rotates 0.1 rad between its first and last points, which displaces points 10 m away by up to 1 m if they are not deskewed (calculated). The minimum values below follow from these needs; they are engineering estimates for indoor and campus-scale operation, not vendor specifications. Table XXII compares each requirement, its purpose and its effect on cost with what the two leading lidars provide.
-
-The Unitree L2 meets most of the minimum requirements at the lowest cost, $419, with three gaps: it publishes no IP rating or IMU rate, it synchronizes its clock to the host only in software through its SDK rather than through PTP, and its C++ SDK is supplied as precompiled libraries for Linux on x86-64 and Arm64 only, so lidar code cannot be run against the live sensor on Windows [138]. The Livox Mid-360, the runner-up, meets every requirement with margin, including PTP time synchronization, a configurable IMU rate of 50–500 Hz, IP67 sealing and an MIT-licensed SDK for Linux and Windows [139][140]. The L2 is adequate for indoor development, where its lower point rate and range matter least; the Mid-360 should replace it once the robot works outdoors or the lidar must share the PTP clock of section 8.6.
-
-**TABLE XXII: Lidar requirements for localization and mapping, with the two leading lidars**
-
-| Requirement | Minimum for this robot (estimate) | Why it matters | Cost impact | Unitree L2 | Livox Mid-360 |
-| --- | --- | --- | --- | --- | --- |
-| Dimensions and horizontal field | 3D, 360° | Registration needs structure on every side to fix position and heading; a 2D plane tilts with the body | The lowest-cost 3D lidar costs $320 more than the lowest-cost 2D lidar (section 9.4) | 360° × 96° [133] | 360° × 59° [134] |
-| Vertical field | 40° or more, reaching below the horizontal | Ground points constrain height, pitch and roll; upper points capture ceilings and building edges | Wider fields need more channels or a hemispherical scanner | 96°, including 6° in its negative-angle mode [133] | −7° to 52° [134] |
-| Range at 10% reflectivity | 15 m indoors; 30 m outdoors | Dark or distant surfaces return weak signals, and open areas need range to find structure | Range costs laser power, detector sensitivity or 1550 nm optics [129] | 15 m; 30 m at 90% [133] | 40 m; 70 m at 80% [134] |
-| Minimum range (blind zone) | 0.1 m or less | Nearby obstacles must be measured, and points on the robot's own legs must be detected so that they can be removed | Small | 0.05 m [133] | 0.1 m [134] |
-| Point rate | 50,000 points/s or more | Gives at least 5,000 points per 0.1 s scan for registration after filtering | Rises with channel count and price | 64,000 effective, 128,000 sampled [133] | 200,000 [134] |
-| Range precision | 3 cm (1σ) or better | Registration error and map thickness grow with range noise | Small among current sensors | ≤ 2.0 cm accuracy [133] | ≤ 2 cm (1σ) at 10 m [134] |
-| Per-point timestamps | Required | Deskewing needs the capture time of every point | None; software support matters more | Time step between points in every packet [138] | Packet timestamp and point interval in every packet [139] |
-| Built-in IMU | Required, fixed to the optics | Lidar–inertial odometry fuses the two, and a shared housing removes most extrinsic calibration | Small | 3-axis accelerometer and gyroscope, rate not published [133]; fixed offset to the lidar given in the SDK [138] | ICM-40609, 50–500 Hz [134][139] |
-| Time synchronization | Hardware synchronization to the robot clock (PTP or PPS) | Lidar, camera, IMU and leg data must share one time base (section 8.6) | PTP-capable units cost more | Software synchronization to the host clock through the SDK [138] | IEEE 1588 PTPv2, gPTP and GPS [134][139] |
-| Interface and data rate | 100 Mbit/s Ethernet with UDP | Fits the robot's switch (section 8) | None | Ethernet UDP or UART; ≈1.8–3.5 Mbit/s (section 9.5) | 100BASE-TX; ≈23 Mbit/s (section 9.5) |
-| Power and supply | 10 W or less from the battery bus | The lidar shares the battery with twelve motors | Small | 10 W; 13 W peak while self-heating; voltage not published [133] | 6.5 W average; 9–27 V [134] |
-| Mass | 300 g or less | Mass on top of the body raises the center of mass | Small | 230 g [133] | 265 g [134] |
-| Environment | Rated for 100 klx sunlight; IP65 or better outdoors | Outdoor work, dust and rain | Sealing adds cost | Anti-glare above 100 klx; IP rating not published [133] | Specified at 100 klx; IP67 [134] |
-| Eye safety | Class 1 (IEC 60825-1) | Safe around people without access controls | None at these power levels | Class 1 [133] | Class 1, 905 nm [134] |
-| Host software | Documented C++ SDK without ROS, on Linux and preferably Windows | Plain C++ in VS Code on both systems (Development Environment page) | None; both SDKs are free | C++ SDK, BSD-3; precompiled for Linux x86-64 and Arm64 only [138] | Livox-SDK2, MIT; Linux and Windows 10/11 [140] |
-
-### 9.4 Lidar products
-
-The lidars in Table XXIII are commercially available units suited to a robot of this size, covering the types in section 9.2 from 2D time-of-flight scanners to research-grade spinning lidars. A 2D lidar scans a single plane, while a 3D lidar scans many planes or a non-repetitive pattern to cover a vertical field of view. The units differ in field of view, range at a given surface reflectivity, point rate, minimum range and whether an IMU is built in for motion compensation. Point rate sets the density of the map, and the vertical field of view determines whether the ground near the robot is visible. Table XXIII compares 2D and 3D lidars for a walking robot against the requirements in section 9.3.
-
-A 3D lidar with a built-in IMU is required, and the Unitree L2 is recommended. A walking quadruped pitches and rolls with every step, so a 2D lidar's single scan plane repeatedly tilts into the floor or the sky and its maps smear. The Unitree L2 at $419 offers the best value; the Livox Mid-360 at $979 is the common choice on legged robots, with more range and points, and it should replace the L2 for outdoor work or when PTP time synchronization is needed (section 9.3).
-
-**TABLE XXIII: Lidars**
-
-| Lidar | Cost | Type | Field of view | Range | Points / s | Built-in IMU | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Unitree 4D LiDAR L2 [133] | $419; $477.80 incl. US tariffs [141] | 3D, hemispherical | 360° × 96° | 30 m at 90% reflectivity, 15 m at 10% | 64,000 effective (128,000 sampled) | Yes | Lowest-cost 3D option; wide vertical field; 0.05 m blind zone; Ethernet (UDP) and TTL UART, so a Teensy can read it too | Shorter range on dark surfaces; 10 W; price rises with US tariffs | ●●● |
-| Livox Mid-360 [142] | $979 list | 3D, hybrid solid-state | 360° × 59° | 40 m at 10%, 70 m at 80% [143] | 200,000 | Yes | Common on legged robots; 200,000 points/s; 40 m range on dark surfaces; accepts PTP (IEEE 1588) and GPS time [134] | More than twice the cost of the L2; 0.1 m minimum range | ●●● |
-| Livox Mid-360L [144] | Not published by Livox; ≈$825 (€739) at one reseller | 3D, hybrid solid-state | 360° × 44° | 45 m at 10% | 100,000 | Not listed | Lower-cost Mid-360 variant | Half the points and less upward view; no official price | ●●○ |
-| Hesai JT16 [145] | $559 on sale, $863.99 regular [146] | 3D, 16-channel | 360° × 40° (0° to 40°, upward only) | 30 m at 10% reflectivity; 0.15 m minimum | 48,000 | Not listed | Very small (200 g, 4.3 W); shipped in high volume on robot lawn mowers | Field of view points upward only, so it must be tilted to see the ground; lower point rate | ●●○ |
-| RoboSense Airy [147] | $1,099 | 3D, 96 beams, hemispherical | 360° × 90° | 30 m at 10% | Not listed | Not listed | IP67; ±1 cm accuracy; lists quadruped robots as a target use | Highest list price of the compact 3D options | ●●○ |
-| RoboSense Airy Lite [148] | $779 (backorder) | 3D, compact | 360° × 45° | 30 m at 10% | Not listed | Not listed | IP67; compact (235 g) | Narrower vertical field; backordered | ●○○ |
-| Ouster OS0-32 / OS0-128 [132] | Quote only; used units ~$2,200 [149] to ~$6,000 [150] | 3D, digital spinning, 32–128 channels | 360° × 90° | Short range | Up to 5,242,880 (128 channels) | Yes, 100 Hz | Research-grade; wide vertical field; built-in IMU; PTP | Quote-only pricing; 14–20 W and at least 430 g; up to 254 Mbit/s, so it needs gigabit Ethernet | ✗ |
-| Slamtec RPLIDAR C1 [151] | $99 | 2D | 360° | 12 m | Not listed | No | Lowest-cost option; adequate for a flat-floor test cart | 2D scan plane tilts as the robot walks | ●○○ |
-| Slamtec RPLIDAR A1M8 [152] | ~$116 | 2D, triangulation | 360° | 12 m | 8,000 | No | Low cost | 2D; older triangulation design | ●○○ |
-| LDROBOT LD19 / STL-19P [153] | ≈$148 (A$209.95) | 2D, time of flight | 360° | 12 m | 4,500 | No | Plain 230,400-baud UART: a Teensy can read it directly | 2D; low point rate | ●○○ |
-| Slamtec RPLIDAR S2 [152] | ~$584 | 2D, time of flight | 360° | 30 m | 32,000 | No | Long-range 2D | Still has the 2D tilt problem | ●○○ |
-| Slamtec RPLIDAR S3 [152] | ~$770 | 2D, time of flight | 360° | 40 m | 32,000 | No | IP65 outdoor 2D; longest 2D range | Still has the 2D tilt problem; highest 2D cost | ●○○ |
-
-**Mounting guidelines:**
-
-- The depth camera is mounted low on the nose, tilted down about 30°, so it views the ground 0.3–2 m ahead for foot placement.
-- The 3D lidar is mounted on top of the body, toward the front, with nothing above its window. A lidar whose field ends 7° below the horizontal, such as the Mid-360, mounted level at an assumed height of 0.35 m sees the ground only beyond about 2.9 m (calculated); tilting it forward brings the ground closer at the cost of view behind the robot. A hemispherical lidar such as the L2 is tilted forward for the same reason.
-- Points that fall on the robot's own legs and body are removed with a crop box before registration, and the lidar-to-body transform is measured once and stored with the calibration.
-- Sensor choice depends on the computer: ZED cameras require an NVIDIA GPU, and the PYNQ-Z2 offers only USB 2.0, which cannot supply the bandwidth of any USB 3 depth camera evaluated.
-- Every camera frame, point cloud and IMU sample is timestamped against one clock (section 8.6), and the sensor IMUs and the body IMU feed the same estimator.
-
-### 9.5 Lidar data rates and resolution
-
-A lidar's output is described by its point rate, the number of range measurements per second, and by the format in which each point travels over the network. Together they set the bandwidth the link must carry, the storage needed to record data for later testing, and the computing load of filtering and registration on the central computer. Angular resolution, the angle between neighboring points, sets the smallest feature a scan can resolve: points spaced 1° apart are 17 cm apart on a surface 10 m away (calculated). In a multi-beam spinning lidar the vertical spacing is fixed by the number of channels, whereas a non-repetitive scanner fills its field more densely the longer points are accumulated [131]. Table XXIV compares the candidates by data rate, recorded volume and average point spacing, all calculated from each vendor's packet format or published data rate; the spacing assumes that points spread evenly over the field of view, which no real pattern does exactly, so it indicates scale rather than guaranteed resolution.
-
-Data volume does not constrain the choice between the two leading lidars, and handling it adds no cost: the L2 needs about 2–4 Mbit/s and the Mid-360 about 23 Mbit/s, well within one 100 Mbit/s switch port and the computer's gigabit link, and an hour of recording occupies about 1–10 GB. The Mid-360 should use its default 32-bit Cartesian format, with millimetre resolution; its 16-bit format, with centimetre resolution, cuts the data rate to 13.4 Mbit/s if recording space becomes scarce. A research-grade 128-channel spinning lidar, by contrast, produces up to 254 Mbit/s and requires a gigabit port of its own [132].
-
-**TABLE XXIV: Lidar data rates, recorded volume and point spacing (calculated)**
-
-| Lidar | Cost | Points / s | Network format | Data rate | Recorded per hour | Points per 0.1 s frame | Average spacing at 10 m in one frame | Rating (data load) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| LDROBOT LD19 (2D) [153] | ≈$148 | 4,500 | Serial bytes on a 230,400-baud UART | ≤0.23 Mbit/s (line rate) | ≤0.08 GB | 450 | 14 cm along its single plane | ●●● |
-| Unitree L2 [133] | $419 | 64,000 effective; 128,000 sampled | 1,036-byte UDP packets, each with up to 300 points of 16-bit range and 8-bit intensity [138] | 1.8–3.5 Mbit/s | 0.8–1.6 GB | 6,400 | 33 cm | ●●● |
-| Livox Mid-360L [142] | ≈$825 | 100,000 | As for the Mid-360 | 11.5 Mbit/s | 5.2 GB | 10,000 | Not calculated; vertical angles not published | ●●● |
-| Livox Mid-360 [134] | $979 | 200,000 | UDP packets of 96 points: 14 bytes per point (32-bit x, y and z in millimetres, reflectivity and a tag) plus a 36-byte header; 8 bytes per point in the 16-bit format [139][140] | 23.0 Mbit/s; 13.4 Mbit/s in the 16-bit format | 10.3 GB; 6.0 GB in the 16-bit format | 20,000 | 17 cm; 5 cm after accumulating 1 s | ●●● |
-| Ouster OS0-128 [132] | Quote only | 2,621,440 single return at 2,048 × 10 Hz (calculated); up to 5,242,880 | Vendor packet format; gigabit Ethernet | Up to 254.3 Mbit/s single return; 86.6 Mbit/s in low-data-rate mode [132] | Up to 114 GB | 262,144 | 6 cm | ●○○ |
-
-Data rates are UDP payloads; Ethernet, IP and UDP headers add about 5% for the Mid-360 packets (calculated). The L2 range assumes full 300-point packets at the effective and sampled point rates. The average spacing assumes that the L2 field spans −6° to 90°, the Mid-360 field −7° to 52° and the OS0 field ±45°; the Mid-360 figure after 1 s applies only because its pattern does not repeat.
-
-### 9.6 Lidar localization and mapping software
-
-Lidar localization software is built in three stages. Odometry registers each deskewed scan against a local map of recent scans and outputs the robot's motion at the scan rate; lidar–inertial odometry fuses IMU measurements in the same estimator, which keeps tracking through fast rotations [137]. Mapping adds loop closure, which recognizes previously visited places and corrects the accumulated drift, usually by optimizing a pose graph with a factor-graph library such as GTSAM [83]. Map-based localization then registers live scans against the saved map, for example with normal distributions transform (NDT) matching inside an unscented Kalman filter [154]. Most published lidar–inertial packages are written as ROS nodes, so each package is judged here on whether its core builds as plain C++, its license, its support for non-repetitive and hemispherical lidars, and whether it builds on both Linux and Windows. Table XXV compares these packages.
-
-The localization stack should start with KISS-ICP for lidar odometry and small_gicp for registration against a saved map: both are free under the MIT license, need no ROS, and build on Linux and Windows. Their poses enter the robot's state estimator alongside leg odometry and the body IMU, with GTSAM [83] adding loop closure when larger areas are mapped. Because KISS-ICP's constant-velocity deskewing assumes smooth motion within a scan [136], its accuracy on the walking robot should be measured against a ground-truth reference; if stepping degrades it, IMU-based deskewing, for which the KISS-ICP paper reports similar accuracy [136], should replace the constant-velocity model. GLIM is the runner-up, as a complete lidar–inertial mapping system tested on Jetson Orin computers, with optional ROS integration [155]. FAST-LIO2 and Point-LIO remain references for tightly coupled lidar–inertial odometry; Point-LIO targets fast motion and severe vibration [156], which suits a walking robot, but both are ROS 1 packages, and FAST-LIO2's GPL-2.0 license would require releasing the robot's source code if the software were distributed.
-
-**TABLE XXV: Lidar localization and mapping software**
-
-| Package | Cost and license | Function | IMU | ROS required | Windows | Advantages | Disadvantages | Rating |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| KISS-ICP [84][136] | $0, MIT | Lidar odometry: point-to-point ICP with an adaptive threshold and a voxel map | Not required; optional for deskewing [136] | No; C++ core with an optional ROS 2 wrapper | Listed as supported | Few parameters; 38–51 Hz on the KITTI dataset in the paper [136]; demonstrated with spinning and Livox lidars | Odometry only, without loop closure; constant-velocity deskewing assumes smooth motion within a scan | ●●● for odometry |
-| small_gicp [157] | $0, MIT | Registration library: ICP, point-to-plane ICP, GICP and VGICP | No | No; header-only C++17 | Yes; built in Linux, macOS and Windows CI | Requires only Eigen; parallel preprocessing and registration; suits scan-to-map localization | A library only: odometry, map management and filtering are written by the developer | ●●● as a building block |
-| GLIM [155] | $0, MIT | Complete lidar–inertial mapping on a factor graph, with optional GPU acceleration | Yes | No; ROS 2 integration optional | Not stated; tested on Ubuntu | Works with spinning, non-repetitive (Mid-360) and solid-state sensors; tested on Jetson Orin; interactive map correction | Depends on specific GTSAM and gtsam_points versions; GPU acceleration requires CUDA | ●●○ |
-| PCL [158] | $0, BSD | Point-cloud library: filters, ICP, NDT and GICP | No | No | Yes; MSVC builds in CI | Standard library with many filters and file formats | Large dependency; registration only, with no odometry pipeline | ●●○ |
-| libpointmatcher [159] | $0, BSD-3 | Modular ICP library with configurable filter chains | No | No | Partially supported | Configurable filters and outlier rejection | Windows support partial; a library only | ●●○ |
-| FAST-LIO2 [137][160] | $0, GPL-2.0 | Tightly coupled lidar–inertial odometry with an iterated Kalman filter and an incremental k-d tree | Required | Yes; ROS 1 build | No (Ubuntu and ROS) | Up to 100 Hz in the paper, and 10 Hz on an Arm board; works with spinning and Livox lidars [137] | The ROS 1 build must be ported; GPL-2.0 terms apply on distribution | ●○○ |
-| Point-LIO [156] | $0, BSD-style | Lidar–inertial odometry that updates the state at each point's sampling time | Required | Yes; ROS 1 | No (Ubuntu and ROS) | Designed for fast motion and severe vibration; Unitree publishes a version for the L2 [133] | The ROS 1 build must be ported; lidar and IMU must be synchronized | ●○○ |
-| hdl_localization [154] | $0, BSD-2 | Localization in a prior map: unscented Kalman filter with NDT matching | Optional | Yes; ROS | No (ROS) | Purpose-built for real-time map-based localization | A ROS package; last updated July 2024 | ●○○ |
-| Cartographer [161] | $0, Apache 2.0 | Real-time 2D and 3D SLAM | Yes, in 3D | No for the core library; ROS integration is a separate package | Not stated | Mature real-time SLAM with loop closure | Last updated January 2024 | ●○○ |
-| LIO-SAM [135] | $0, BSD-3 | Lidar–inertial odometry and mapping on factor graphs | Required | Yes; ROS 1 | No (ROS 1) | Loop closure; IMU bias estimation | Supports only mechanical spinning lidars, so neither the L2 nor the Mid-360; last updated April 2023 | ✗ |
-
----
-
-## 10. Hardware builds and budget
-
-Table XXVI itemizes three complete hardware configurations at different price points. The budget build uses low-cost serial-bus servos and omits the lidar, which suits a desktop-scale prototype for software development. The recommended build uses the components selected in sections 5–9. The premium build substitutes the actuators used in Unitree's own quadrupeds, an industrial-grade IMU and higher-end perception sensors. All three share the same microcontrollers, network and software, so code developed on one build carries over to the others.
-
-**TABLE XXVI: Hardware builds and budget**
-
-| Part | Budget (desktop-scale robot) | Recommended | Premium |
+| Method | Cost | Agreement between boards | Rating |
 | --- | --- | --- | --- |
-| Actuators (×12) | Feetech STS3215 — $590.64 | SteadyWin GIM8108-8 + driver — ~$2,567.88 | Unitree GO-M8010-6 — $4,428.00 |
-| Leg + hub MCUs (×5) | Teensy 4.1 — $157.50 | Teensy 4.1 — $157.50 | Teensy 4.1 — $157.50 |
-| Network (5 Ethernet jack kits + 8-port switch) | $44.49 | $44.49 | $44.49 |
-| Body IMU | Adafruit BNO085 — $29.50 | TDK ICM-42688-P breakout — $88.00 | Xsens MTi-3 dev kit — ≈$546.12 |
-| Central computer | Raspberry Pi 5 8 GB — $180.00 | Jetson Orin Nano Super — $399.00 | Jetson Orin Nano Super — $399.00 |
-| Depth camera | Orbbec Gemini 335 — $264.00 | RealSense D435i — $351.11 | Stereolabs ZED 2i — $499.00 |
-| Lidar | None at first — $0 | Unitree L2 — $419.00 | Livox Mid-360 — $979.00 |
-| Software | $0 | $0 | $0 |
-| **Total** | **$1,266.13** | **$4,026.98** | **≈$7,053.11** |
+| Sync wire from the hub | ~$0 | Tens of ns (estimate) | ●●● |
+| PTP (IEEE 1588) over the leg Ethernet | $0 in parts; implementation effort | Sub-µs with hardware timestamps [51]; worse through a switch without PTP support | ●●○ |
+| Software timestamps over UDP | $0 | Tens of µs (estimate) | ●●○ for logs |
 
-Not included: battery, frame, feet and foot-contact sensors, actuator-bus transceivers (about $4–13 each, 4–8 per robot), Ethernet patch cables, a DC-DC supply for the switch, connectors and wiring. The premium IMU is converted from £407.55 at $1.34 per pound.
+PTP would remove the wire and could later put a lidar on the same clock, but no ready-made PTP library exists for the Teensy: QNEthernet's IEEE 1588 interface is unreleased [52], and Zephyr's PTP support has not been evaluated with the Teensy's Ethernet driver. GPS pulse-per-second receivers, GPS-disciplined oscillators and chip-scale atomic clocks provide world time, which this robot does not need.
 
-All software in this plan is free for a research team: Zephyr and its SDK on the microcontrollers; PREEMPT_RT Linux, GCC, the sensor SDKs and the libraries in sections 7.5 and 7.6 on the computer; and VS Code, CMake, Ninja and the other tools on the Development Environment page. MSVC is free through Visual Studio Community for individuals, academic and open-source work, and non-enterprise organizations of up to five users; Microsoft defines an enterprise as an organization with more than 250 PCs or more than $1 million in annual revenue, and such an organization needs a paid Visual Studio license [162]. CLion, the runner-up editor, needs a paid license for commercial use.
+---
+
+## 9. Perception sensors (deferred)
+
+Perception is outside the first milestone. The October 31, 2026 study, kept in the wiki history, recommended the Unitree L2 lidar ($419 [53]) with a built-in IMU and the RealSense D435i depth camera ($351.11 [54]); the Livox Mid-360 ($979 [55]) was the runner-up for outdoor work or PTP time synchronization. Both lidars need less than 25 Mb/s, so they fit a spare port of the switch. Prices and products should be checked again when perception starts. Until then, the frame reserves a top-front mount and the power design reserves 15 W (Mechanical Design page, section 6).
+
+---
+
+## 10. Bill of materials
+
+Table XV lists the priced hardware of the first milestone. Items whose design is not yet chosen are listed below the table and are estimated on the Plan and Status page.
+
+**TABLE XV: Priced hardware for the first milestone**
+
+| Part | Quantity | Unit price | Total |
+| --- | --- | --- | --- |
+| SteadyWin GIM8108-8 with GDS68 driver (regular price) | 12 | $229.99 | $2,759.88 |
+| Teensy 4.1 | 5 | $31.50 | $157.50 |
+| CAN transceiver (Adafruit CAN Pal) | 12 | $3.95 | $47.40 |
+| PJRC Ethernet kit and TL-SG108S switch | 5 + 1 | — | $44.49 |
+| TDK ICM-42688-P breakout | 1 | $88.00 | $88.00 |
+| Jetson Orin Nano Super (or $0 with an existing laptop on the tether) | 1 | $399.00 | $399.00 |
+| **Total** | | | **$3,496.27** |
+
+Not included: frame, legs, belts and pulleys, feet, carrier circuit boards, sync transceivers, the power panel (fuses, contactor, DC-DC converters, current sensing), the bench supply and regeneration clamp, emergency-stop buttons and receiver, the gantry, cables, connectors and spares.
+
+All software in this plan is free for a research team. MSVC is free through Visual Studio Community for individuals, academic and open-source work, and organizations of up to five users that are not enterprises; Microsoft defines an enterprise as an organization with more than 250 PCs or more than $1 million in annual revenue [56].
 
 ---
 
 ## 11. Sources
 
-Numbers in square brackets on this page refer to the sources below, numbered in order of first citation. Each address is written out in full so that it opens from any Markdown viewer. Prices were checked on October 29–31, 2026, and software versions on October 30–31, 2026.
-
-### 11.1 Prices and exchange rates
+Numbers in square brackets on this page refer to the sources below, numbered in order of first citation. Prices were checked between October 29 and November 1, 2026.
 
 | # | Source | What it confirms | Link |
 | --- | --- | --- | --- |
 | 1 | Euro-U.S. dollar history, 2026 (Pound Sterling Live) | €1 = $1.117, close of October 27, 2026 | https://www.poundsterlinglive.com/history/EUR-USD-2026 |
-| 2 | Pound sterling to U.S. dollar (MoneyExchangeRate.org) | £1 = $1.34, October 30, 2026 | https://moneyexchangerate.org/currencyexchange/gbp/usd/1 |
-| 3 | Australian dollar-U.S. dollar history, 2026 (Pound Sterling Live) | A$1 = $0.7029, close of October 26, 2026 | https://www.poundsterlinglive.com/history/AUD-USD-2026 |
-
-### 11.2 Actuators and motor drivers
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 4 | GIM8108-8 gearmotor (OpenELAB) | SteadyWin price, torque, mass and gearing | https://openelab.com/products/steadywin-gim8108-8-gearmotor-robotics |
-| 5 | SteadyWin GIM8108-8 listing (AIFITLAB) | From $85 motor-only | https://aifitlab.com/products/steadywin-gim8108-8-planetary-reducer-servo-motor |
-| 6 | GO-M8010-6 store page (Unitree) | $369 price, backordered | https://shop.unitree.com/products/go1-motor |
-| 7 | GO-M8010-6 specs (ServoDatabase) | 23.7 N·m peak torque | https://servodatabase.com/servo/unitree/go-m8010-6 |
-| 8 | Robot-dog motors (CubeMars) | AK-series prices, peak torque and mass | https://www.cubemars.com/categorys/robot-dog-motor |
-| 9 | MyActuator RMD-X8 V3 (RobotShop) | $425 price, 6 N·m rated, 660 g | https://www.robotshop.com/products/myactuator-myactuator-rmd-x8-v3-can-bus-reduction-ratio-16-helical-gear-w-new-driver-mc-x-500-o |
-| 10 | Feetech STS3215 (RobotShop) | $49.22 incl. US tariffs, 30 kg·cm at 12 V | https://robotshop.com/products/feetech-12v-30kgcm-magnetic-encoding-servo-sts3215 |
-| 11 | Dynamixel XM430-W350-T (Generation Robots) | €264.50 ex VAT, 4.1 N·m at 12 V | https://www.generationrobots.com/en/402710-dynamixel-xm430-w350-t-servo.html |
-| 12 | DS3225 servo (RCDrone) | $17.88 price | https://rcdrone.top/products/dsservo-ds3225-update-servo |
-| 13 | moteus r4.11 (mjbots store) | $59 sale price, supply range and current | https://m.reach.dog/shop/mjbots-robotic-systems/products/moteus-r4-11 |
-| 14 | ODrive S1 (ODrive Robotics) | $149 price, supply range and current | https://shop.odriverobotics.com/products/odrive-s1 |
-
-### 11.3 Microcontrollers and IMUs
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 15 | Teensy 4.1 thread (time-nuts mailing list) | IEEE 1588 timestamping on Teensy 4.1 | https://lists.febo.com/pipermail/time-nuts_lists.febo.com/2020-May/100339.html |
-| 16 | Teensy 4.1 (PJRC) | Teensy 4.1 specs: CAN, UARTs, Ethernet | https://www.pjrc.com/store/teensy41.html |
-| 17 | Teensy 4.1 without pins (RobotShop) | $31.50 price | https://robotshop.com/products/teensy-41-usb-microcontroller-development-board-no-pins |
-| 18 | Teensy 4.1 with pins (PJRC) | $35.50 price | https://pjrc.com/store/teensy41_pins.html |
-| 19 | Teensy 4.0 (RobotShop) | $23.80 price | https://www.robotshop.com/products/teensy-40-usb-microcontroller-development-board |
-| 20 | Nucleo-H753ZI (STMicroelectronics) | $27.59 price | https://estore.st.com/en/products/evaluation-tools/product-evaluation-tools/mcu-mpu-eval-tools/stm32-mcu-mpu-eval-tools/stm32-nucleo-boards/nucleo-h753zi.html |
-| 21 | Nucleo-G474RE (TME) | $21.40 price | https://www.tme.com/in/en/katalog/stm-development-kits_113434/p,stmicroelectronics_35/ |
-| 22 | ESP32-S3-DevKitC-1 N8R8 (Jameco) | $31.55 price | https://www.jameco.com/z/5336-Adafruit-Industries-Esp32-S3-Devkitc-1-N8R8-Esp32-S3-Wroom-1-8MB-Flash-8MB-PSRAM_2524143.html |
-| 23 | Raspberry Pi Pico 2 launch (CNX Software) | $5 price, RP2350 cores | https://www.cnx-software.com/2024/08/08/raspberry-pi-pico-2-raspberry-pi-rp2350-dual-core-risc-v-or-arm-cortex-m33-microcontroller/ |
-| 24 | Arduino Portenta H7 (Switch Science) | About $114 list price | https://www.switch-science.com/collections/arduino/products/9001 |
-| 25 | MIMXRT1170-EVK (NXP) | $182.85 price | https://www.nxp.jp/MIMXRT1170-EVK |
-| 26 | nRF5340 DK (DigiKey) | $47.53 price | https://www.digikey.com/en/videos/n/nordic-semiconductor/introducing-the-nrf5340-dk |
-| 27 | CAN Pal (Adafruit) | $3.95 transceiver, CAN-FD to 5 Mbit/s | https://www.adafruit.com/product/5708 |
-| 28 | Transceiver Breakout - RS-485 (SparkFun) | $12.50 half-duplex board | https://www.sparkfun.com/sparkfun-transceiver-breakout-rs-485.html |
-| 29 | ICM-42688-P breakout (Elecrow) | $88 price, output up to 32 kHz | https://www.elecrow.com/icm-42688-p-ultra-low-power-imu-breakout.html |
-| 30 | BMI088 I2C breakout (Tindie) | $51 price | https://www.tindie.com/products/bobbiebots/bmi088-i2c-breakout-castellated-pin-version/ |
-| 31 | BNO085 breakout (Adafruit) | $29.50 price | https://www.adafruit.com/products/4754 |
-| 32 | MTi-3 development kit (RS Components) | £407.55 price | https://uk.rs-online.com/web/p/sensor-development-tools/2614472 |
-| 33 | MTi-630 development kit (Cytech Systems) | About $1,619 reference price | https://www.cytechsystems.com/de/product/mti-630-dk |
-
-### 11.4 Microcontroller RTOS
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 34 | Releases (Zephyr Project) | Zephyr 4.5.0 released October 28, 2026; long-term-support release 4.6 planned for April 2027 | https://docs.zephyrproject.org/latest/releases/index.html |
-| 35 | Teensy 4 board files, v4.5.0 (GitHub, Zephyr Project) | FlexCAN1–3 and Ethernet enabled; console on LPUART6 (pins 0 and 1); teensy runner with `--mcu=TEENSY41` | https://github.com/zephyrproject-rtos/zephyr/tree/v4.5.0/boards/pjrc/teensy4 |
-| 36 | BSD sockets (Zephyr Project) | Socket API for UDP, TCP and packet sockets | https://docs.zephyrproject.org/latest/services/connectivity/networking/api/sockets.html |
-| 37 | C++ library Kconfig, v4.5.0 (GitHub, Zephyr Project) | Language standards C++98 to C++26 selectable; C++11 is the default | https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/lib/cpp/Kconfig |
-| 38 | C++ language support (Zephyr Project) | Supported C++ features and standard-library options; unsupported features | https://docs.zephyrproject.org/latest/develop/languages/cpp/index.html |
-| 39 | Zephyr SDK 1.0.1 release (NewReleases) | GCC 14.3.0 and LLVM 19.1.7; Linux, macOS and Windows hosts | https://newreleases.io/project/github/zephyrproject-rtos/sdk-ng/release/v1.0.1 |
-| 40 | Zephyr vs FreeRTOS in 2026 (Hubble) | Ecosystem and learning-curve comparison | https://hubble.com/community/comparisons/zephyr-vs-freertos-for-iot-in-2026-memory-footprint-ecosystem-and-devex-compared/ |
-| 41 | Teensy 4 board, version 4.1 documentation (Zephyr Project) | Supported peripherals; flashing with `west flash`; debugging not supported | https://docs.zephyrproject.org/4.1.0/boards/pjrc/teensy4/doc/index.html |
-| 42 | freertos-teensy (GitHub) | FreeRTOS port for Teensy | https://www.github.com/tsandmann/freertos-teensy |
-| 43 | Teensy 4.x board docs (Apache NuttX) | Board configs, CAN on all 3 ports, 10 µs tickless mode | https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html |
-| 44 | ThreadX FAQ (Eclipse Foundation) | MIT license | https://threadx.io/faq/ |
-| 45 | ChibiOS home page (ChibiOS) | ChibiOS/RT kernel and HAL | https://chibios.sourceforge.net |
-| 46 | License header (chlicense.h) (ChibiOS) | Zero-cost license for up to 500 cores | https://chibios.sourceforge.net/docs/19.1/rt/chlicense_8h_source.html |
-| 47 | embOS price list (SEGGER) | $4,980 and $7,480 per core and compiler | https://www.segger.com/pricelist-embos.html |
-| 48 | Mbed (Wikipedia) | End of life in July 2026 | https://en.wikipedia.org/wiki/Mbed |
-
-### 11.5 Central computers
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 49 | Jetson price increases (Notebookcheck) | Jetson prices since July 2026 | https://www.notebookcheck.net/Nvidia-quietly-increases-Jetson-prices-by-up-to-101.1348323.0.html |
-| 50 | Jetson Orin Nano Super (Microcontrollers Lab) | 7–25 W power range | https://microcontrollerslab.com/?p=44315 |
-| 51 | Orin Nano 2 announcement (RTTNews) | Orin Nano 2 ships in the first half of 2027 | https://www.rttnews.com/3684264/nvidia-unveils-jetson-orin-nano-2-for-edge-ai-robotics |
-| 52 | Raspberry Pi price changes (Phoronix) | Pi 5 prices as of October 1, 2026 | https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50 |
-| 53 | Enable real-time Ubuntu (Canonical) | Real-time kernel for Raspberry Pi | https://ubuntu.com/blog/enable-real-time-ubuntu |
-| 54 | Orange Pi 5 Max vs ROCK 5B (DEV Community) | ROCK 5B+ price, mid-2026 | https://dev.to/revenueclaw/orange-pi-5-max-vs-rock-5b-the-32gb-sbc-battle-in-2026-3ho0 |
-| 55 | LattePanda IOTA (DFRobot) | $339 and $459 prices, availability | https://www.dfrobot.com/product-2989.html |
-| 56 | LattePanda Mu search (DFRobot) | Mu module and carrier prices | https://www.dfrobot.com/search-lattepanda-mu.html |
-| 57 | LattePanda search (DFRobot) | LattePanda prices and stock | https://www.dfrobot.com/search-Lattepanda.html |
-| 58 | LattePanda Sigma (Pakronics) | Up to 44 W power draw | https://www.pakronics.com.au/products/lattepanda-sigma-x86-windows-linux-single-board-computer-server-df-dfr1091 |
-| 59 | Kria KR260 starter kit (AMD) | KR260 price and cores | https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html |
-| 60 | PYNQ-Z2 (AMD) | PYNQ-Z2 board | https://amd.com/en/corporate/university-program/aup-boards/pynq-z2.html |
-| 61 | PYNQ-Z2 overview (Notebookcheck) | Two Cortex-A9 cores at 650 MHz, Zynq-7020 | https://www.notebookcheck.net/TUL-PYNQ-Z2-An-Arduino-and-Raspberry-Pi-compatible-Xilinx-Zynq-C7Z020-based-PYNQ-development-board.426529.0.html |
-| 62 | Jetson AGX Thor dev kit (Electronics-Lab) | 40–130 W power range | https://www.electronics-lab.com/get-nvidia-jetson-agx-thor-developer-kit-at-just-3499-with-2070-tflops-ai-performance-for-edge-ai-and-robotics/ |
-
-### 11.6 Real-time software and libraries
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 63 | Real-time officially comes to Linux (eeNews Europe) | PREEMPT_RT in mainline Linux since 6.12 | https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/ |
-| 64 | Real-time Ubuntu (Canonical) | `apt install ubuntu-realtime` on Ubuntu 26.04 | https://ubuntu.com/real-time?format=md |
-| 65 | Real-time Ubuntu 24.04 (Phoronix) | Free Ubuntu Pro on up to 5 machines | https://www.phoronix.com/news/Ubuntu-24.04-LTS-Real-Time |
-| 66 | Xenomai 4 overview (Xenomai project) | EVL dual-kernel design | https://v4.xenomai.org/overview/ |
-| 67 | Xenomai 4 on Edge2 (Khadas forum) | 7.7 µs worst-case latency on an RK3588 board | https://forum.khadas.com/t/xenomai-4-realtime-kernel-for-edge2-ubuntu-24-04-development-test-release/24912 |
-| 68 | PREEMPT_RT on Jetson (Seeed Studio wiki) | Prebuilt real-time kernel packages | https://wiki.seeedstudio.com/flash_preempt_rt_kernel_on_recomputer_jetson_jetpack_6_2_1/ |
-| 69 | QNX Everywhere (BlackBerry QNX) | Free QNX for non-commercial use | https://blackberry.qnx.com/en/products/qnx-everywhere |
-| 70 | IntervalZero RTX64 (embedded world) | RTX64 product listing | https://embedded-world.de/en/exhibitors-products/i/intervalzero/rtx64 |
-| 71 | INtime RTOS datasheet (TenAsys) | INtime features | https://tenasys.com/wp-content/uploads/2021/08/TenAsys-INtime-RTOS-datasheet-07022024.pdf |
-| 72 | iceoryx2 (docs.rs) | Zero-copy design; Apache 2.0 or MIT license | https://docs.rs/crate/iceoryx2/latest |
-| 73 | LCM (GitHub) | LGPL 2.1 license, UDP multicast | https://github.com/lcm-proj/lcm |
-| 74 | Eclipse Zenoh (GitHub) | EPL 2.0 or Apache 2.0 license | https://github.com/eclipse-zenoh/zenoh |
-| 75 | eCAL (GitHub) | Apache 2.0 license, recorder and player | https://github.com/eclipse-ecal/ecal |
-| 76 | libzmq (GitHub) | MPL 2.0 license | https://github.com/zeromq/libzmq |
-| 77 | Eigen (GitLab) | MPL 2.0 license, header-only | https://gitlab.com/libeigen/eigen |
-| 78 | Pinocchio (GitHub) | BSD-2 license | https://github.com/stack-of-tasks/pinocchio |
-| 79 | OSQP (GitHub) | Apache 2.0 license | https://github.com/osqp/osqp |
-| 80 | qpOASES (GitHub) | LGPL 2.1 license | https://github.com/coin-or/qpOASES |
-| 81 | acados (GitHub) | BSD-2 license | https://github.com/acados/acados |
-| 82 | CasADi (GitHub) | LGPL 3.0 license | https://github.com/casadi/casadi |
-| 83 | GTSAM (GitHub) | BSD license | https://github.com/borglab/gtsam |
-| 84 | KISS-ICP (GitHub) | MIT license, C++ core without ROS | https://github.com/PRBonn/kiss-icp |
-| 85 | OpenCV (GitHub) | Apache 2.0 license | https://github.com/opencv/opencv |
-| 86 | Open3D (GitHub) | MIT license | https://github.com/isl-org/Open3D |
-| 87 | mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
-| 88 | Cheetah-Software (GitHub (MIT Biomimetics)) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
-| 89 | Installation (acados documentation) | Native MSVC build preliminary and not thoroughly tested; WSL or MinGW recommended on Windows | https://docs.acados.org/installation |
-| 90 | Build from sources (OSQP) | Windows build documented with MinGW (TDM-GCC); Visual Studio projects generated by CMake | https://osqp.org/docs/get_started/sources.html |
-| 91 | make_windows.mk (GitHub, qpOASES) | Makefile for compiling with Visual Studio (`cl`) under Windows | https://github.com/coin-or/qpOASES/blob/master/make_windows.mk |
-| 92 | pinocchio (prefix.dev, conda-forge) | Version 4.1.0 packages for win-64, linux-64 and linux-aarch64 | https://prefix.dev/channels/conda-forge/packages/pinocchio |
-| 93 | iceoryx2 0.9.3 (PyPI) | Linux and Windows listed as tier 2 platforms | https://pypi.org/project/iceoryx2/0.9.3/ |
-
-### 11.7 Communication links
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 94 | Ethernet Kit for Teensy 4.1 (PJRC) | $3.90 jack kit | https://pjrc.com/store/ethernet_kit.html |
-| 95 | Ethernet Kit for Teensy 4.1 (SparkFun) | $9.95 alternative, in stock | https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html |
-| 96 | TL-SG108S deal (Slickdeals) | $24.99 list, $17.49 on sale | https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon |
-| 97 | QNEthernet (GitHub) | Raw Ethernet frames; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
-| 98 | Raspberry Pi to Teensy serial guide (Industrial Monitor Direct) | Teensy 4.x UARTs: 5 Mbaud reliable, 6 Mbaud marginal | https://industrialmonitordirect.com/de/blogs/knowledgebase/raspberry-pi-to-teensy-serial-high-speed-data-transfer-guide |
-| 99 | EtherCAT (Wikipedia) | Cycle times and clock-sync jitter | https://en.wikipedia.org/wiki/EtherCAT |
-| 100 | MAX3491 (Analog Devices) | 10 Mbps RS-485 transceiver, $2.96 at 1,000 units | https://www.analog.com/en/products/max3491.html |
-| 101 | 2-channel CAN-FD HAT (PiShop.us) | $54.95 Waveshare HAT | https://www.pishop.us/product/2-channel-isolated-can-fd-expansion-hat-for-raspberry-pi-multi-protections/ |
-| 102 | CANable 2.0 (Openlight Labs store) | $35 USB adapter; CAN-FD in beta | https://acceptance.reach.dog/shop/openlight-labs/products/canable-2-0 |
-| 103 | PCAN-USB FD (PHYTools store) | $347 USB adapter | https://m.reach.dog/shop/phytools/products/pcan-usb-fd-adapter |
-| 104 | Sabrent 7-port hub deal (Slickdeals) | $45 list, $29.99 on sale | https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping |
-| 105 | EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
-| 106 | SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
-
-### 11.8 Time synchronization
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 107 | GPS Breakout - NEO-M9N (SparkFun) | $76.50 price, 30 ns pulse accuracy | https://www.sparkfun.com/sparkfun-gps-breakout-neo-m9n-chip-antenna-qwiic.html |
-| 108 | GPSDO price list (Batronix) | Leo Bodnar GPSDOs, €155–399 net | https://www.batronix.com/shop/frequency-references/GPSDO/index.html |
-| 109 | CSAC SA65 (Microchip) | Chip-scale atomic clock, quote only | https://www.microchip.com/en-us/product/csac-sa65 |
-| 110 | Atomic clock on a chip, only $1500 (time-nuts mailing list) | First chip-scale atomic clock price, 2011 | https://www.febo.com/pipermail/time-nuts/2011-June/057595.html |
-| 111 | Low-noise chip-scale atomic clock (GPS World) | SA65 drift and power draw | https://www.gpsworld.com/microchip-technology-unveils-low-noise-chip-scale-atomic-clock/ |
-| 112 | flexPTP (GitHub) | Microcontroller PTP better than 100 ns | https://www.github.com/epagris/flexPTP |
-| 113 | IEEE1588 (PTP) features (GitHub) | QNEthernet's IEEE 1588 API is unreleased | https://github.com/ssilverman/QNEthernet/discussions/71 |
-| 114 | Time synchronization guide (Livox wiki) | GPS pulse-per-second wiring | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/common/time_sync.html |
-
-### 11.9 Depth cameras
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 115 | Orbbec Gemini 335 (Switch Science) | $264 list price | https://www.switch-science.com/collections/%E5%85%A8%E5%95%86%E5%93%81/products/9994 |
-| 116 | Orbbec Gemini 335 (RobotShop) | $304 incl. US tariffs | https://www.robotshop.com/products/orbbec-gemini-335-camera |
-| 117 | RealSense D435i (CDW-G) | $351.11 price, in stock | https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174 |
-| 118 | RealSense D435i (Robotics Center) | Reseller price up to $550 | https://www.roboticscenter.ai/ar/store/product/intel-realsense-d435i |
-| 119 | Intel completes RealSense spinoff (Vision Systems Design) | RealSense independent of Intel since July 2025 | https://vision-systems.com/embedded/article/55303384/intel-completes-realsense-spinoff |
-| 120 | Orbbec Gemini 335L (Switch Science) | $359 list price | https://www.switch-science.com/collections/%E5%A3%B2%E4%B8%8A%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0/products/9995 |
-| 121 | OAK-D Pro W (Streakwave) | $449 price | https://streakwave.focuspointsap.com/luxonis-oak-d-pro-w-12mp-imx378-wide-fixed-2xov9282-ir |
-| 122 | Camera store (Stereolabs) | ZED 2i and ZED Mini prices | https://www.stereolabs.com/en-pe/store/collections/cameras |
-| 123 | Best depth cameras for robotics (Robotics Center) | ZED Mini range, 0.1–15 m | https://www.roboticscenter.ai/de/blog/best-depth-cameras-robotics |
-| 124 | ZED X launch (Generation NT) | ZED X Mini from $549 | https://www.generation-nt.com/communiques-presse/stereolabs-eur-rugged-zed-x-is-the-first-3d-robot-camera-optimized-for-2031528 |
-| 125 | Imaging sensors (SparkFun) | OAK-D Lite $149.95 list, discontinued | https://www.sparkfun.com/sensors/imaging.html?p=2 |
-| 126 | Femto Bolt (Orbbec) | $418 price | https://store.orbbec.com/products/Femto-Bolt |
-| 127 | Arducam ToF camera (Arducam) | $49.99 price, 240×180 depth | https://www.arducam.com/blog/?p=88487 |
-| 128 | RealSense D457 (Switch Science) | $499 list price | https://www.switch-science.com/collections/intel/products/8712 |
-
-### 11.10 Lidars
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 129 | Lidar for autonomous driving: the principles, challenges, and trends for automotive lidar and perception systems (arXiv) | Pulsed ToF and FMCW ranging; 905 nm silicon and 1550 nm InGaAs detectors; spinning, MEMS, flash and OPA steering; flash range usually below 100 m | https://arxiv.org/pdf/2004.08467 |
-| 130 | 3D ToF LiDAR in mobile robotics: a review (arXiv) | Four scanning categories with advantages and disadvantages; about 20 times more power allowed at 1550 nm than at 905 nm; OPA still experimental | https://arxiv.org/pdf/2202.11025 |
-| 131 | Introduction to Livox scanning features (Livox Wiki) | Non-repetitive scanning: coverage grows with integration time; spinning lidars keep fixed blind spots | https://livox-wiki-en.readthedocs.io/en/latest/introduction/livox_scanning_pattern.html |
-| 132 | OS0 Rev7 datasheet (AutonomouStuff) | 32–128 channels; up to 5,242,880 points/s; up to 254.3 Mbit/s single return; 14–20 W; 430 g; 100 Hz IMU; gigabit Ethernet; PTP | https://autonomoustuff.com/-/media/Images/Hexagon/Hexagon-Core/autonomousstuff/pdf/ouster-os0-rev7-datasheet.ashx |
-| 133 | 4D LiDAR L2 (Unitree) | L2 field of view, range, point rate, 0.05 m blind zone, rotating-mirror scanning, Class 1, 10 W, 230 g | https://unitree.com/L2/ |
-| 134 | Mid-360 specs (Livox) | 905 nm, Class 1; −7° to 52° vertical field; 0.1 m blind zone; 200,000 points/s; ICM-40609 IMU; 6.5 W, 9–27 V, 265 g, IP67; PTPv2 and GPS time sync | https://www.livoxtech.com/jp/mid-360/specs |
-| 135 | LIO-SAM (GitHub) | BSD-3 license; ROS 1; only mechanical lidars supported; IMU bias estimation; last commit April 2023 | https://github.com/TixiaoShan/LIO-SAM |
-| 136 | KISS-ICP: in defense of point-to-point ICP (arXiv) | Constant-velocity deskewing without an IMU; IMU deskewing gives similar results; 38–51 Hz on KITTI | https://arxiv.org/pdf/2209.15397 |
-| 137 | FAST-LIO2: fast direct LiDAR-inertial odometry (arXiv) | Iterated Kalman filter with an incremental k-d tree; IMU-based motion compensation; up to 100 Hz; 10 Hz on an Arm board | https://arxiv.org/pdf/2107.06829 |
-| 138 | unilidar_sdk2 (GitHub, Unitree) | BSD-3 C++ SDK for the L2, precompiled for Linux x86-64 and Arm64; 1,036-byte packets of up to 300 points; per-point time step; software time sync; lidar-to-IMU offset | https://github.com/unitreerobotics/unilidar_sdk2 |
-| 139 | Livox LiDAR communication protocol, Mid360 (Livox Wiki) | 96 points per packet; 36-byte header; IMU at 50–500 Hz; PTP, gPTP and GPS timestamps | https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/mid360/livox_eth_protocol_mid360.html |
-| 140 | Livox-SDK2 (GitHub) | MIT license; Linux and Windows 10/11; 14-byte and 8-byte Cartesian point formats | https://github.com/Livox-SDK/Livox-SDK2 |
-| 141 | Unitree L2 (RobotShop) | $477.80 incl. US tariffs | https://www.robotshop.com/products/unitree-4d-lidar-l2 |
-| 142 | Livox Mid-360L launch (DroneXL) | Mid-360 and Mid-360L prices and specs | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
-| 143 | Mid-360 (Livox) | 40 m at 10%, 70 m at 80% reflectivity | https://www.livoxtech.com/jp/mid-360 |
-| 144 | Livox Mid-360L (OpenELAB) | €739 reseller price | https://openelab.io/fr/products/livox-mid-360l-3d-lidar |
-| 145 | JT16 (Hesai) | JT16 field of view, weight and power | https://www.hesaitech.com/product/jt16/ |
-| 146 | JT16 Mini 3D LiDAR (OpenELAB) | $559 sale price, 30 m range at 10% reflectivity | https://openelab.com/products/hesai-jt16-mini-3d-lidarfor |
-| 147 | RoboSense Airy (AIFITLAB) | $1,099 price | https://aifitlab.com/collections/robot-lidar/products/robosense-airy-lidar |
-| 148 | RoboSense Airy Lite (Robotics Center) | $779 price, backorder | https://www.roboticscenter.ai/store/product/robosense-airy-lite |
-| 149 | Used Ouster OS0 (eBay) | Used price, about $2,200 | https://www.ebay.com/itm/376113952535 |
-| 150 | Used Ouster OS0 (eBay Germany) | Used price, about $6,000 | https://www.ebay.de/itm/376027752274 |
-| 151 | RPLIDAR C1 (Yahboom) | $99 price | https://category.yahboom.net/products/rplidar_slamtec |
-| 152 | Slamtec brand page (OpenELAB) | RPLIDAR A1M8, S2 and S3 prices | https://openelab.com/collections/brands-slamtec |
-| 153 | LD19 lidar kit (Core Electronics) | A$209.95 price, 12 m range | https://core-electronics.com.au/dtof-ld19-laser-lidar-sensor-kit-12m.html.plain.md |
-| 154 | hdl_localization (GitHub) | BSD-2 license; ROS package; unscented Kalman filter with NDT matching against a global map; last commit July 2024 | https://github.com/koide3/hdl_localization |
-| 155 | glim (GitHub) | MIT license; ROS optional; spinning, non-repetitive and solid-state sensors; tested on Jetson Orin | https://github.com/koide3/glim |
-| 156 | Point-LIO (GitHub) | BSD-style license; ROS; designed for fast motion and severe vibration | https://github.com/hku-mars/Point-LIO |
-| 157 | small_gicp (GitHub) | MIT license; header-only C++17 ICP, GICP and VGICP; Linux, macOS and Windows builds | https://github.com/koide3/small_gicp |
-| 158 | Point Cloud Library (GitHub) | BSD license; MSVC builds on Windows | https://github.com/PointCloudLibrary/pcl |
-| 159 | libpointmatcher (GitHub) | BSD-3 license; Windows partially supported | https://github.com/ethz-asl/libpointmatcher |
-| 160 | FAST_LIO (GitHub) | GPL-2.0 license; ROS catkin build | https://github.com/hku-mars/FAST_LIO |
-| 161 | cartographer (GitHub) | Apache 2.0 license; real-time 2D and 3D SLAM; last commit January 2024 | https://github.com/cartographer-project/cartographer |
-
-### 11.11 Software licensing
-
-| # | Source | What it confirms | Link |
-| --- | --- | --- | --- |
-| 162 | Visual Studio Community (Microsoft) | Free for individuals, academic and open-source use, and up to 5 users in non-enterprise organizations; enterprise defined as more than 250 PCs or $1 million in revenue | https://visualstudio.microsoft.com/vs/community/ |
+| 2 | SteadyWin GIM8108-8 listing (AIFITLAB) | GDS68 driver: 12–56 V, 7.5 N·m rated, 22 N·m stall, 396 g, 8:1; RS-485 on GDZ468 drivers; $85 motor-only | https://aifitlab.com/products/steadywin-gim8108-8-planetary-reducer-servo-motor |
+| 3 | GIM8108-8 gearmotor (OpenELAB) | $229.99 regular, $213.99 sale; driver variants sold out; dual-encoder option; shipping from China in 8–15 business days | https://openelab.com/products/steadywin-gim8108-8-gearmotor-robotics |
+| 4 | GIM8108-8 setup with odrivetool (zenn.dev) | User report: motor configured with odrivetool; "MIT control" input mode listed | https://zenn.dev/nutechr/articles/6eae2db2af93d8 |
+| 5 | GO-M8010-6 store page (Unitree) | $369 price, backordered | https://shop.unitree.com/products/go1-motor |
+| 6 | GO-M8010-6 specs (ServoDatabase) | 23.7 N·m peak torque | https://servodatabase.com/servo/unitree/go-m8010-6 |
+| 7 | Robot-dog motors (CubeMars) | AK-series prices, peak torque and mass | https://www.cubemars.com/categorys/robot-dog-motor |
+| 8 | MyActuator RMD-X8 V3 (RobotShop) | $425 price, 6 N·m rated, 660 g | https://www.robotshop.com/products/myactuator-myactuator-rmd-x8-v3-can-bus-reduction-ratio-16-helical-gear-w-new-driver-mc-x-500-o |
+| 9 | Teensy 4.1 (PJRC) | Teensy 4.1 specifications: CAN, UARTs, Ethernet | https://www.pjrc.com/store/teensy41.html |
+| 10 | Teensy 4.1 thread (time-nuts mailing list) | IEEE 1588 timestamping on the Teensy 4.1 Ethernet (secondary source) | https://lists.febo.com/pipermail/time-nuts_lists.febo.com/2020-May/100339.html |
+| 11 | SparkFun Teensy press release (SparkFun) | Sole manufacturer since March 13, 2025; Teensy 4.1 $31.50 | https://www.sparkfun.com/sparkfun-teensy-press-release |
+| 12 | Teensy 4.1 without pins (RobotShop) | $31.50; currently unavailable | https://robotshop.com/products/teensy-41-usb-microcontroller-development-board-no-pins |
+| 13 | Teensy 4.0 (RobotShop) | $23.80 price | https://www.robotshop.com/products/teensy-40-usb-microcontroller-development-board |
+| 14 | Nucleo-H753ZI (STMicroelectronics) | $27.59 price | https://estore.st.com/en/products/evaluation-tools/product-evaluation-tools/mcu-mpu-eval-tools/stm32-mcu-mpu-eval-tools/stm32-nucleo-boards/nucleo-h753zi.html |
+| 15 | CAN Pal (Adafruit) | $3.95 transceiver | https://www.adafruit.com/product/5708 |
+| 16 | ICM-42688-P datasheet (TDK InvenSense, via Farnell) | Output data rate up to 32 kHz | https://www.farnell.com/datasheets/3045877.pdf |
+| 17 | ICM-42688-P breakout (Elecrow) | $88 price | https://www.elecrow.com/icm-42688-p-ultra-low-power-imu-breakout.html |
+| 18 | BMI088 I2C breakout (Tindie) | $51 price | https://www.tindie.com/products/bobbiebots/bmi088-i2c-breakout-castellated-pin-version/ |
+| 19 | BNO085 breakout (Adafruit) | $29.50 price | https://www.adafruit.com/products/4754 |
+| 20 | Releases (Zephyr Project) | Zephyr 4.5.0 released October 28, 2026; long-term-support release 4.6 planned for April 2027 | https://docs.zephyrproject.org/latest/releases/index.html |
+| 21 | Teensy 4 board documentation (Zephyr Project) | FlexCAN and ENET supported; console on pins 0 and 1; flashing with west flash after pressing the button; debugging not supported | https://docs.zephyrproject.org/latest/boards/pjrc/teensy4/doc/index.html |
+| 22 | BSD sockets (Zephyr Project) | Socket API for UDP, TCP and packet sockets | https://docs.zephyrproject.org/latest/services/connectivity/networking/api/sockets.html |
+| 23 | C++ library Kconfig, v4.5.0 (GitHub, Zephyr Project) | Language standards C++98 to C++26 selectable; C++11 is the default | https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/lib/cpp/Kconfig |
+| 24 | C++ language support (Zephyr Project) | Exceptions, RTTI and the full standard library supported; std::thread and std::mutex not supported | https://docs.zephyrproject.org/latest/develop/languages/cpp/index.html |
+| 25 | Zephyr SDK 1.0.1 release (NewReleases) | GCC 14.3.0 and LLVM 19.1.7; Linux, macOS (AArch64) and Windows hosts | https://newreleases.io/project/github/zephyrproject-rtos/sdk-ng/release/v1.0.1 |
+| 26 | QNEthernet (GitHub) | Bare-metal Teensy network stack; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
+| 27 | freertos-teensy (GitHub) | FreeRTOS port for Teensy | https://www.github.com/tsandmann/freertos-teensy |
+| 28 | Teensy 4.x board docs (Apache NuttX) | Board configurations, CAN on all 3 ports | https://nuttx.apache.org/docs/12.0.0/platforms/arm/imxrt/boards/teensy-4.x/index.html |
+| 29 | Jetson price increases (CNX Software) | Orin Nano Super developer kit $399 since July 2026, previously $249 | https://cnx-software.com/2026/07/22/nvidia-increases-the-price-of-jetson-modules-and-devkits-by-up-to-101 |
+| 30 | Jetson Orin Nano Super (Microcontrollers Lab) | 7–25 W power range | https://microcontrollerslab.com/?p=44315 |
+| 31 | JetPack 7.2 downloads and notes (NVIDIA) | Jetson Linux 39.2, Ubuntu 24.04, kernel 6.8, Orin family support; ISO flashing for the Orin Nano developer kit | https://developer.nvidia.com/embedded/jetpack/downloads/archive-7.2.md |
+| 32 | Jetson Orin Nano 2 announcement (LinuxGizmos) | Announced August 25, 2026; up to twice the inference performance of the Orin Nano Super | https://linuxgizmos.com/upcoming-jetson-orin-nano-2-boosts-edge-ai-performance-to-78-tops/ |
+| 33 | Raspberry Pi 5 2GB price increase (Phoronix) | Pi 5 8 GB $180 as of October 1, 2026 (other outlets report lower prices; confirm before ordering) | https://www.phoronix.com/news/Raspberry-Pi-5-2GB-Price-77.50 |
+| 34 | Real-time officially comes to Linux (eeNews Europe) | PREEMPT_RT in mainline Linux since 6.12 on x86, ARM64 and RISC-V | https://www.eenewseurope.com/en/real-time-officially-comes-to-linux/ |
+| 35 | PREEMPT_RT prebuilt package for reComputer Jetson (Seeed Studio) | PREEMPT_RT DEB for JetPack 7.2 (R39.2) on Orin T234, tested on an Orin Nano Super; updated September 18, 2026 | https://wiki.seeedstudio.com/deploy_preempt_rt_kernel_with_prebuilt_deb_package_on_recomputer_jetson/ |
+| 36 | Real-time Ubuntu free in 26.04 (TurboGeek) | Real-time kernel free from Ubuntu 26.04; installed with sudo apt install ubuntu-realtime | https://www.turbogeek.co.uk/real-time-ubuntu-free-in-26-04-who-should-use-it/ |
+| 37 | Edge2 supports Xenomai 4 (Khadas) | 7.674 µs maximum latency with CPU, memory and GPU fully loaded | https://www.khadas.com/post/edge2-now-supports-xenomai4-real-time-kernel-unlock-low-latency-performance-on-ubuntu-24-04 |
+| 38 | Eigen (GitLab) | MPL 2.0 license, header-only | https://gitlab.com/libeigen/eigen |
+| 39 | mujoco (PyPI) | Apache 2.0 license | https://pypi.org/project/mujoco/ |
+| 40 | Cheetah-Software (GitHub, MIT Biomimetics) | Reference quadruped controller in C++ | https://github.com/mit-biomimetics/Cheetah-Software |
+| 41 | OSQP (GitHub) | Apache 2.0 license | https://github.com/osqp/osqp |
+| 42 | Pinocchio (GitHub) | BSD-2 license | https://github.com/stack-of-tasks/pinocchio |
+| 43 | Ethernet Kit for Teensy 4.1 (PJRC) | $3.90 jack kit; soldering required | https://pjrc.com/store/ethernet_kit.html |
+| 44 | Ethernet Kit for Teensy 4.1 (SparkFun) | $9.95, in stock | https://www.sparkfun.com/ethernet-kit-for-teensy-4-1.html |
+| 45 | TL-SG108S deal (Slickdeals) | $24.99 list; $17.49 deal on January 4, 2026 | https://slickdeals.net/f/19058596-17-49-tp-link-tl-sg108s-8-port-gigabit-ethernet-switch-at-amazon |
+| 46 | MAX3491 (Analog Devices) | 10 Mb/s RS-485 transceiver, $2.96 at 1,000 units | https://www.analog.com/en/products/max3491.html |
+| 47 | Sabrent 7-port hub deal (Slickdeals) | $45 list, $29.99 on sale | https://slickdeals.net/f/18341611-prime-members-sabrent-7-port-usb-3-0-hub-36w-30-more-free-shipping |
+| 48 | EasyCAT shield (TinyTronics) | €59.50 ex VAT, €72 incl. VAT | https://www.tinytronics.nl/en/communication-and-signals/ethernet/modules/easycat-shield-arduino-ethercat-shield |
+| 49 | SOEM (RT-Labs) | GPLv3 and commercial license terms | https://rt-labs.com/product/soem/ |
+| 50 | EtherCAT (Wikipedia) | Cycle times; 100 servo axes at up to 10 kHz | https://en.wikipedia.org/wiki/EtherCAT |
+| 51 | flexPTP (GitHub) | Microcontroller PTP better than 100 ns | https://www.github.com/epagris/flexPTP |
+| 52 | PTP with QNEthernet (GitHub discussion) | IEEE 1588 interface implemented but unreleased (maintainer, April 7, 2023) | https://github.com/ssilverman/QNEthernet/discussions/34 |
+| 53 | 4D LiDAR L2 (Unitree) | $419 price; specifications | https://unitree.com/L2/ |
+| 54 | RealSense D435i (CDW-G) | $351.11 price, in stock | https://www.cdwg.com/product/intel-realsense-d435i-depth-camera/6152174 |
+| 55 | Livox Mid-360L launch (DroneXL) | Mid-360 $979 list price | https://dronexl.co/2026/09/21/livox-mid-360l-lidar-half-point-rate-robots/ |
+| 56 | Visual Studio Community (Microsoft) | Free for individuals, academic and open-source use, and up to 5 users in non-enterprise organizations; enterprise defined as more than 250 PCs or $1 million in revenue | https://visualstudio.microsoft.com/vs/community/ |
