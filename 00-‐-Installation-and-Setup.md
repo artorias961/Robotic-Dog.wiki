@@ -1,5 +1,4 @@
 
-
 Set up Visual Studio Code, install the project extensions, and prepare a Zephyr development environment for the Teensy 4.1.
 
 Use the expandable **Linux** and **Windows** sections below. GitHub Wiki supports these sections; custom interactive tabs are not included in this Markdown page.
@@ -110,7 +109,12 @@ The main desktop project uses **C++20**. The planned leg firmware uses **C++23**
 
 ## 4. Run the Zephyr + west installer
 
-The scripts are in [`tools/zephyr_west/`](https://github.com/artorias961/Robotic-Dog/tree/main/tools/zephyr_west). They prepare host tools, a Python virtual environment, `west`, Zephyr sources, Python dependencies, and the ARM SDK toolchain.
+**Start with the project's installer script for your operating system.** The scripts are in [`tools/zephyr_west/`](https://github.com/artorias961/Robotic-Dog/tree/main/tools/zephyr_west):
+
+- **Linux:** `installer_west.sh`
+- **Windows:** `installer_west.bat`
+
+They prepare host tools, a Python virtual environment, `west`, Zephyr sources, Python dependencies, and the ARM SDK toolchain. If installation stops because a dependency is missing, install that dependency and rerun the same script.
 
 > [!WARNING]
 > **Allow disk space and time.** Zephyr, its modules, Python packages, SDK archives, extracted tools, and build output use several gigabytes. Reserve roughly **20 GB of free working space** as a planning allowance; actual usage varies. The first installation can take tens of minutes or longer depending on your network and computer. Keep the terminal open and wait for the final success message.
@@ -125,7 +129,7 @@ Keep the **Zephyr workspace** outside OneDrive/Dropbox and use a path without sp
 - Use a normal user account with access to `sudo`; do not start the entire script with `sudo`.
 - Verify that Python is **3.12 or newer**. On Ubuntu 22.04, the default Python 3.10 is too old for the pinned Zephyr release; Ubuntu 24.04 is the simpler starting point.
 - On Ubuntu/Debian, the script installs dependencies using APT.
-- On **Fedora, Arch, and Tumbleweed**, the current script does not install host packages automatically. Install the equivalents first using DNF, Pacman, or Zypper. See [Zephyr's Linux host dependency guide](https://docs.zephyrproject.org/latest/develop/getting_started/installation_linux.html) for Fedora/Arch; use the corresponding distribution packages on Tumbleweed.
+- On **Fedora, Arch, and Tumbleweed**, the current script does not install host packages automatically. If it reports missing dependencies, install those packages using DNF, Pacman, or Zypper, then rerun the script. See [Zephyr's Linux host dependency guide](https://docs.zephyrproject.org/latest/develop/getting_started/installation_linux.html) for Fedora/Arch; use the corresponding distribution packages on Tumbleweed.
 
 The host tools include Git, CMake, Ninja, gperf, the Devicetree compiler (`dtc`), Wget, Python with pip/venv support, and the supporting build libraries described in that guide.
 
@@ -137,6 +141,13 @@ bash tools/zephyr_west/installer_west.sh "$HOME/zephyr"
 ```
 
 The default workspace is `~/zephyr`. The installer creates its virtual environment at `~/zephyr/.venv`. It also attempts to install PJRC's USB permission rules for flashing a Teensy without running the loader as root.
+
+If installation stops because Wget is missing, install it with your distribution's package manager, or run the project's Wget installer, then rerun the Zephyr installer:
+
+```bash
+bash tools/wget/install_wget.sh
+bash tools/zephyr_west/installer_west.sh "$HOME/zephyr"
+```
 
 In each new terminal, activate the environment before using west:
 
@@ -161,7 +172,22 @@ From the cloned project folder, run:
 tools\zephyr_west\installer_west.bat C:\zephyr
 ```
 
-The default workspace is `C:\zephyr`, with its Python virtual environment at `C:\zephyr\.venv`. The batch installer prepares the required host tools and ARM SDK. If Wget cannot be installed through WinGet, the script also checks for `tools\wget\wget.exe` in this project.
+The default workspace is `C:\zephyr`, with its Python virtual environment at `C:\zephyr\.venv`. Let the batch installer prepare the required host tools and ARM SDK.
+
+### If Wget fails to install
+
+If WinGet cannot install Wget, or reports **Installer hash does not match**, install Wget manually and rerun our script:
+
+1. Open the [Wget for Windows download page](https://eternallybored.org/misc/wget/).
+2. Download the **x64 EXE** for an Intel/AMD 64-bit Windows computer.
+3. Save the executable as **`wget.exe`** inside the project's **`tools\wget\`** folder. Keep the existing installer scripts in that folder.
+4. From the project root, run the Zephyr installer again:
+
+```bat
+tools\zephyr_west\installer_west.bat C:\zephyr
+```
+
+The script detects `tools\wget\wget.exe` and adds that folder to its own PATH. You do not need to add it to the Windows system PATH manually. For a WinGet hash mismatch, use this manual-download fallback rather than disabling checksum verification.
 
 If a newly installed command is not found, close the terminal, open a new Command Prompt, and rerun the installer. A package-manager error must be resolved before continuing.
 
