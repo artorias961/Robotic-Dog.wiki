@@ -1,7 +1,8 @@
 
 Set up Visual Studio Code, install the project extensions, and prepare a Zephyr development environment for the Teensy 4.1.
 
-Use the expandable **Linux** and **Windows** sections below. GitHub Wiki supports these sections; custom interactive tabs are not included in this Markdown page.
+Use the expandable **Linux** and **Windows** sections below.
+
 
 ## 1. Install Visual Studio Code
 
