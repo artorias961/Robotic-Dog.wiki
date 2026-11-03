@@ -40,7 +40,7 @@ This study selects the actuators, microcontrollers, real-time software, central 
 
 ## 1. Summary
 
-The robot uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, and a central computer running real-time Linux with plain C++. All five Teensy boards communicate with the computer over 100 Mb/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. Each leg drives its three actuators over classic CAN, one actuator per CAN port, because the actuator bus, not Ethernet, is the tightest part of the 1 kHz cycle (section 4). The firmware runs on the Zephyr real-time operating system (RTOS) and is written in C++23; the computer code is written in C++20.
+The robot uses one Teensy 4.1 microcontroller per leg plus a fifth as a hub, and a central computer running real-time Linux with plain C++. All five Teensy boards communicate with the computer over 100 Mb/s Ethernet (UDP) through a small switch, and the hub distributes a 1 kHz pulse on a dedicated sync wire so that every leg samples at the same instant. Each leg drives its three actuators over classic CAN, one actuator per CAN port, because the actuator bus, not Ethernet, is the tightest part of the 1 kHz cycle (section 4). The firmware runs on the Zephyr real-time operating system (RTOS) and is written in C++20; the computer code is written in C++20.
 
 Table I lists the selected component for each layer, its cost and its runner-up, which is the option to adopt if the primary choice becomes unavailable or too expensive.
 
