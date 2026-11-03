@@ -8,7 +8,7 @@ Robotic-Dog is a quadruped robot whose software is written in plain C++, without
 
 - **Development environment:** Visual Studio Code with CMake and Ninja on Linux; a Windows preset is kept but untested ([setup](02-%E2%80%90-Development-Environment#3-vs-code-environment))
 - **Compilers:** GCC for the computer and the Zephyr SDK for the firmware
-- **Firmware:** Zephyr real-time operating system (RTOS), written in C++23 ([why Zephyr was selected](01-%E2%80%90-Trade-Study#63-rtos-for-the-microcontrollers))
+- **Firmware:** Zephyr real-time operating system (RTOS), written in C++20 ([why Zephyr was selected](01-%E2%80%90-Trade-Study#63-rtos-for-the-microcontrollers))
 - **Computer software:** C++20 on PREEMPT_RT Linux ([why these C++ versions](02-%E2%80%90-Development-Environment#4-c-language-standards))
 
 ## Pages
