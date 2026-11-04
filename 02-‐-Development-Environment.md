@@ -28,7 +28,7 @@ The environment must meet these requirements:
 - **Editor:** VS Code, with one set of project files stored in the repository.
 - **Build:** CMake with the Ninja back end for every target, selected through CMake presets.
 - **Computer code:** C++20, compiled natively with GCC on Linux; a Windows preset with the Microsoft Visual C++ compiler (MSVC) is kept but not required for the first milestone.
-- **Firmware:** Zephyr with C++23, compiled with the Zephyr SDK and flashed to the Teensy 4.1 boards from VS Code.
+- **Firmware:** Zephyr with C++20, compiled with the Zephyr SDK and flashed to the Teensy 4.1 boards from VS Code.
 - **Shared code:** the packet headers in `common/` compile unchanged in every build.
 - **Cost:** free for an individual developer or a small team.
 
@@ -45,8 +45,8 @@ The toolchain costs nothing for a small team. MSVC, when the Windows preset is u
 | VS Code with CMake Tools [6] | $0 | Editor and front end for building and debugging | Current release | One set of project files; selects presets, builds and starts the debugger; runs flashing as a task | ●●● |
 | CMake [7] | $0 (BSD-3-Clause) | Build description and presets | 4.x current [1]; 3.28 or newer required; tested with 3.28.3 | A preset's `condition` hides it on systems where it does not apply; Zephyr builds through CMake directly | ●●● |
 | Ninja | $0 (Apache 2.0) | Build back end for every preset | 1.11 or newer; tested with 1.11.1 | Fastest back end; parallel jobs should be limited (`-j4`) on the 8 GB Jetson | ●●● |
-| GCC [8] | $0 (GPL-3.0 with runtime exception) | C++20 compiler for the computer | GCC 13 on Ubuntu 24.04, the base of JetPack 7.2 [9]; tested with 13.3.0 | Complete C++20 support apart from modules; some C++23 library features, such as `std::print`, need GCC 14 | ●●● |
-| MSVC [10] | $0 under Visual Studio Community terms [4] | C++20 compiler for the untested Windows preset | 14.51 in Visual Studio 2026 18.6; 14.52 release candidate announced October 15, 2026 [11] | `/std:c++20` is stable; 14.52 makes `/std:c++23` production-ready and is expected as stable with Visual Studio 18.12 in November 2026 [11] | ●●○ |
+| GCC [8] | $0 (GPL-3.0 with runtime exception) | C++20 compiler for the computer | GCC 13 on Ubuntu 24.04, the base of JetPack 7.2 [9]; tested with 13.3.0 | Complete C++20 support apart from modules; some C++20 library features, such as `std::print`, need GCC 14 | ●●● |
+| MSVC [10] | $0 under Visual Studio Community terms [4] | C++20 compiler for the untested Windows preset | 14.51 in Visual Studio 2026 18.6; 14.52 release candidate announced October 15, 2026 [11] | `/std:c++20` is stable; 14.52 makes `/std:c++20` production-ready and is expected as stable with Visual Studio 18.12 in November 2026 [11] | ●●○ |
 | Zephyr [12] | $0 (Apache 2.0) | RTOS and firmware build system | 4.5.0, released October 28, 2026; long-term-support release 4.6 planned for April 2027 | Builds with plain CMake through `find_package(Zephyr)` [13]; needs its Python packages and `ZEPHYR_BASE` | ●●● |
 | Zephyr SDK [14] | $0 | Cross-compiler and C++ library for the Cortex-M7 | 1.0.1: GCC 14.3.0 and LLVM 19.1.7 | Same compiler on every host; registers itself with CMake; only `arm-zephyr-eabi` is needed (172 MB on Linux, measured) | ●●● |
 | west and teensy_loader_cli [15] | $0 (Apache 2.0 and GPL-3.0) | Flashing the leg and hub boards over USB | west 1.5.0; teensy_loader_cli 2.3 | `west flash` rebuilds if needed and calls teensy_loader_cli; the program button must be pressed first; no debugger support for this board [16] | ●●● |
@@ -77,7 +77,7 @@ robot/
 ├── CMakeLists.txt           # computer build or Zephyr firmware build
 ├── common/packets.hpp       # structs (Trade Study, section 8.2), used by both sides
 ├── firmware/
-│   ├── leg/prj.conf         # Zephyr options: C++23, full C++ library, logging
+│   ├── leg/prj.conf         # Zephyr options: C++20, full C++ library, logging
 │   ├── leg/src/main.cpp
 │   ├── hub/prj.conf
 │   └── hub/src/main.cpp
@@ -157,7 +157,7 @@ The top-level `CMakeLists.txt` builds either the computer program or a Zephyr fi
 cmake_minimum_required(VERSION 3.28)
 
 if(DEFINED BOARD)
-  # Firmware presets: Zephyr selects the Zephyr SDK compiler and C++23 (prj.conf)
+  # Firmware presets: Zephyr selects the Zephyr SDK compiler and C++20 (prj.conf)
   find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
   project(robot_firmware LANGUAGES C CXX)
   target_sources(app PRIVATE firmware/${FIRMWARE_APP}/src/main.cpp)
@@ -194,7 +194,7 @@ int main() {
 }
 ```
 
-Each firmware image has a Zephyr configuration file, `prj.conf`, which selects C++23 and the full C++ standard library; the leg and hub files are identical at this stage:
+Each firmware image has a Zephyr configuration file, `prj.conf`, which selects C++20 and the full C++ standard library; the leg and hub files are identical at this stage:
 
 ```text
 CONFIG_CPP=y
@@ -203,7 +203,7 @@ CONFIG_REQUIRES_FULL_LIBCPP=y
 CONFIG_LOG=y
 ```
 
-A minimal leg firmware, which uses the C++23 features `std::expected` and `std::byteswap` together with Zephyr's logging; the hub firmware differs only in its module name:
+A minimal leg firmware, which uses the C++20 features `std::expected` and `std::byteswap` together with Zephyr's logging; the hub firmware differs only in its module name:
 
 ```cpp
 #include <zephyr/kernel.h>
@@ -214,7 +214,7 @@ A minimal leg firmware, which uses the C++23 features `std::expected` and `std::
 
 LOG_MODULE_REGISTER(leg, LOG_LEVEL_INF);
 
-static_assert(__cplusplus >= 202302L, "C++23 required");
+static_assert(__cplusplus >= 202302L, "C++20 required");
 
 static std::expected<uint16_t, int> read_flags(bool ok) {
     if (!ok) return std::unexpected(-1);
@@ -350,17 +350,17 @@ cmake --preset teensy41-leg && cmake --build --preset teensy41-leg    # leg firm
 west flash -d build/teensy41-leg                                      # after pressing the program button
 ```
 
-**Test record.** These files were tested on October 31, 2026, on Ubuntu 24.04.5 with GCC 13.3.0, CMake 3.28.3, Ninja 1.11.1, Zephyr 4.5.0, Zephyr SDK 1.0.1 (GCC 14.3.0) and west 1.5.0. The Linux computer preset built and ran, printing C++ version 202002 and the 55-byte state packet size. Both firmware presets built `zephyr.hex` with `-std=c++23`; each image used 42,852 bytes of flash and 6,656 bytes of RAM. `west flash` invoked teensy_loader_cli, which stopped because no board was attached. The Windows preset, the VS Code extensions and flashing a real board were not tested. The files are not yet in the code repository, so the test cannot be repeated until they are committed.
+**Test record.** These files were tested on October 31, 2026, on Ubuntu 24.04.5 with GCC 13.3.0, CMake 3.28.3, Ninja 1.11.1, Zephyr 4.5.0, Zephyr SDK 1.0.1 (GCC 14.3.0) and west 1.5.0. The Linux computer preset built and ran, printing C++ version 202002 and the 55-byte state packet size. Both firmware presets built `zephyr.hex` with `-std=c++20`; each image used 42,852 bytes of flash and 6,656 bytes of RAM. `west flash` invoked teensy_loader_cli, which stopped because no board was attached. The Windows preset, the VS Code extensions and flashing a real board were not tested. The files are not yet in the code repository, so the test cannot be repeated until they are committed.
 
 ## 4. C++ language standards
 
-The firmware uses C++23 and the computer and shared code C++20. Zephyr 4.5.0 lets the firmware select any standard from C++98 to C++26, with C++11 as its default [19], and supports classes, exceptions, run-time type information and the standard library, but not `std::thread` or `std::mutex` [20]. The firmware test compiled `std::expected` and `std::byteswap` with the SDK's GCC 14.3, so the firmware gains error handling without exceptions. The computer code stays at C++20, which GCC 13 supports apart from modules and which GCC 16.1 has adopted as its default [21]; it can move to C++23 once the Jetson's compiler and, if the Windows preset is kept, MSVC 14.52 support the features in use. Headers in `common/` use only C++20 features so that they compile identically in both builds. C++26, completed by the standards committee in March 2026 [22], should not be used until every compiler in the project supports it outside experimental modes.
+The firmware uses C++20 and the computer and shared code C++20. Zephyr 4.5.0 lets the firmware select any standard from C++98 to C++26, with C++11 as its default [19], and supports classes, exceptions, run-time type information and the standard library, but not `std::thread` or `std::mutex` [20]. The firmware test compiled `std::expected` and `std::byteswap` with the SDK's GCC 14.3, so the firmware gains error handling without exceptions. The computer code stays at C++20, which GCC 13 supports apart from modules and which GCC 16.1 has adopted as its default [21]; it can move to C++20 once the Jetson's compiler and, if the Windows preset is kept, MSVC 14.52 support the features in use. Headers in `common/` use only C++20 features so that they compile identically in both builds. C++26, completed by the standards committee in March 2026 [22], should not be used until every compiler in the project supports it outside experimental modes.
 
 ## 5. Alternatives considered
 
 - **Build back ends:** Ninja Multi-Config, Unix Makefiles, MSBuild and FASTBuild (new in CMake 4.2 [23]) were rejected; Ninja is the fastest and the same on every host, and switching back ends needs no change to `CMakeLists.txt`.
 - **Build description tools:** Meson, Bazel, Buck2, SCons, xmake, build2, Premake and hand-written Makefiles were rejected because nearly every library in the stack ships CMake support, and Zephyr builds with CMake.
-- **Firmware builds:** the tested fallback for bare-metal or FreeRTOS firmware is a CMake toolchain file with teensy-cmake-macros [24], whose files are kept in the wiki history and should move to the repository if that path is taken. Teensyduino 1.62 uses GCC 11.3.1 [25], so C++23 would be only partly available on that path. PlatformIO and the Arduino IDE were rejected because they add a second build system beside CMake.
+- **Firmware builds:** the tested fallback for bare-metal or FreeRTOS firmware is a CMake toolchain file with teensy-cmake-macros [24], whose files are kept in the wiki history and should move to the repository if that path is taken. Teensyduino 1.62 uses GCC 11.3.1 [25], so C++20 would be only partly available on that path. PlatformIO and the Arduino IDE were rejected because they add a second build system beside CMake.
 - **Supporting tools:** presets, `compile_commands.json` with clangd, and CTest are used from the start. The ccache compiler cache should be added once installed on each machine; with MSVC it needs embedded debug information (`/Z7`) [26].
 
 ## 6. Sources
@@ -379,7 +379,7 @@ Numbers in square brackets on this page refer to the sources below, numbered in 
 | 8 | g++ package in Ubuntu 24.04 (Ubuntu Packages) | GCC 13 is the default C++ compiler on Ubuntu 24.04 | https://packages.ubuntu.com/noble/g++ |
 | 9 | JetPack 7.2 downloads and notes (NVIDIA) | Jetson Linux 39.2 on Ubuntu 24.04, kernel 6.8 | https://developer.nvidia.com/embedded/jetpack/downloads/archive-7.2.md |
 | 10 | What's new for C++ developers in Visual Studio 2026 18.1–18.6 (Microsoft C++ Team Blog) | MSVC Build Tools 14.51 installed by default in Visual Studio 2026 18.x | https://devblogs.microsoft.com/cppblog/whats-new-for-c-developers-in-visual-studio-2026-18-1-18-6/ |
-| 11 | MSVC Build Tools 14.52 release candidate (Microsoft C++ Team Blog) | Announced October 15, 2026; `/std:c++23` production-ready; ships with Visual Studio 18.12, stable expected in November 2026 | https://devblogs.microsoft.com/cppblog/msvc-build-tools-version-14-52-release-candidate-now-available |
+| 11 | MSVC Build Tools 14.52 release candidate (Microsoft C++ Team Blog) | Announced October 15, 2026; `/std:c++20` production-ready; ships with Visual Studio 18.12, stable expected in November 2026 | https://devblogs.microsoft.com/cppblog/msvc-build-tools-version-14-52-release-candidate-now-available |
 | 12 | Releases (Zephyr Project) | Zephyr 4.5.0 released October 28, 2026; long-term-support release 4.6 planned for April 2027 | https://docs.zephyrproject.org/latest/releases/index.html |
 | 13 | Using Zephyr without west (Zephyr Project) | Building a Zephyr application with plain CMake and `find_package(Zephyr)` | https://docs.zephyrproject.org/latest/develop/west/without-west.html |
 | 14 | Zephyr SDK 1.0.1 release (NewReleases) | GCC 14.3.0 and LLVM 19.1.7; Linux, macOS (AArch64) and Windows hosts | https://newreleases.io/project/github/zephyrproject-rtos/sdk-ng/release/v1.0.1 |
