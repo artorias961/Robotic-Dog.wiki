@@ -51,7 +51,7 @@ Table I lists the selected component for each layer, its cost and its runner-up,
 | Actuators (×12) | SteadyWin GIM8108-8 with GDS68 CAN driver | $229.99 each regular, $213.99 on sale; $2,759.88 for 12 at the regular price | Unitree GO-M8010-6 ($369 each, backordered) |
 | Leg and hub MCUs (×5) | Teensy 4.1 | $31.50 each, $157.50 for 5 | STM32 Nucleo-H753ZI ($27.59) |
 | Actuator bus | Classic CAN at 1 Mb/s, one actuator per Teensy CAN port | $3.95 per transceiver, 12 needed | Two actuators on one port with joint commands at 500 Hz |
-| MCU software | Zephyr RTOS 4.5, firmware in C++23 | $0 | Bare-metal Teensyduino core |
+| MCU software | Zephyr RTOS 4.5, firmware in C++20 | $0 | Bare-metal Teensyduino core |
 | Link to the computer | 100 Mb/s Ethernet with UDP through an 8-port gigabit switch | $44.49 | Full-duplex RS-485 through the hub |
 | Time sync | 1 kHz sync wire from the hub to each leg | ~$0 | PTP (IEEE 1588) over the same Ethernet |
 | Body IMU | TDK ICM-42688-P on SPI | $88 breakout | Bosch BMI088 ($51) |
@@ -200,7 +200,7 @@ Industrial attitude modules such as the Xsens MTi series were also considered an
 
 ### 6.3 RTOS for the microcontrollers
 
-A real-time operating system (RTOS) guarantees bounded response times, so a 1 kHz joint controller is always dispatched within a known worst-case delay. Zephyr 4.5.0, released on October 28, 2026, is selected; the next long-term-support release, 4.6, is planned for April 2027 [20]. Its Teensy 4 board support includes the CAN controllers and the Ethernet controller, with the console on pins 0 and 1 and no debugger support [21]. It adds preemptive threads, logging, a shell, tracing and a BSD-socket network stack [22] under the Apache 2.0 license. The firmware can be written in C++23, selected with one configuration option [23], with exceptions, run-time type information and the standard library available but not std::thread or std::mutex [24]. The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [25].
+A real-time operating system (RTOS) guarantees bounded response times, so a 1 kHz joint controller is always dispatched within a known worst-case delay. Zephyr 4.5.0, released on October 28, 2026, is selected; the next long-term-support release, 4.6, is planned for April 2027 [20]. Its Teensy 4 board support includes the CAN controllers and the Ethernet controller, with the console on pins 0 and 1 and no debugger support [21]. It adds preemptive threads, logging, a shell, tracing and a BSD-socket network stack [22] under the Apache 2.0 license. The firmware can be written in C++20, selected with one configuration option [23], with exceptions, run-time type information and the standard library available but not std::thread or std::mutex [24]. The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [25].
 
 The Teensy port of Zephyr is less widely used than PJRC's Teensyduino core, whose libraries do not run under Zephyr. The firmware therefore has a go/no-go gate: if test stage 0 cannot meet the jitter and network budgets after the first bring-up, the firmware moves to the bare-metal Teensyduino core.
 
@@ -208,7 +208,7 @@ The Teensy port of Zephyr is less widely used than PJRC's Teensyduino core, whos
 
 | RTOS | License and cost | Teensy 4.1 support | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| Zephyr 4.5 [20] | Apache 2.0, free | Official board; CAN and Ethernet supported; no debugger [21] | Threads, logging, shell, tracing, CAN and socket APIs; C++23 | Steep learning curve (Kconfig, devicetree, west); less-used port; Teensyduino libraries unavailable | ●●● |
+| Zephyr 4.5 [20] | Apache 2.0, free | Official board; CAN and Ethernet supported; no debugger [21] | Threads, logging, shell, tracing, CAN and socket APIs; C++20 | Steep learning curve (Kconfig, devicetree, west); less-used port; Teensyduino libraries unavailable | ●●● |
 | Bare metal (Teensyduino core) | Free | Native; every Teensy library works | Lowest jitter; best-known path on this board | All scheduling designed by hand; QNEthernet stack is AGPL-3.0 [26] | ●●○ fallback |
 | FreeRTOS [27] | MIT, free | Community port | Small, well-documented kernel; runs beside the Teensyduino libraries | Port lacks thread-safe Teensy drivers; no logging or networking of its own | ●●○ |
 | Apache NuttX [28] | Apache 2.0, free | Official board; CAN on all 3 ports | POSIX threads; used by PX4 | Separate Unix-style build, outside the CMake presets | ●●○ |
