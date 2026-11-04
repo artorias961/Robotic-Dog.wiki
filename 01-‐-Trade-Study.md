@@ -1,8 +1,8 @@
 # Trade Study: Hardware and Software for a Quadruped Robot
 
-This study selects the actuators, microcontrollers, real-time software, central computer, communication links and time synchronization for the first milestone of the quadruped robot: standing, walking statically and trotting indoors on a gantry, with power and commands carried by a tether (Plan and Status page, section 1). Each choice is compared with its main alternatives and the reasons they were rejected. The development environment is described on the Development Environment page.
+This study selects the actuators, microcontrollers, real-time software, central computer, communication links and time synchronization for the first milestone of the quadruped robot: standing, walking statically and trotting indoors on a gantry, with power and commands carried by a tether (Home page). Each choice is compared with its main alternatives and the reasons they were rejected. The development environment will be described on the Development Environment page.
 
-**As of:** November 1, 2026
+**As of:** November 3, 2026
 
 **Prices:** USD, list or typical US retail, excluding shipping and sales tax, checked October 29 to November 1, 2026. Memory shortages raised many board prices sharply in 2026, so prices should be confirmed before purchase. The one price in euros is converted at €1 = $1.117 [1].
 
@@ -34,7 +34,8 @@ This study selects the actuators, microcontrollers, real-time software, central 
     - [8.5 Time synchronization](#85-time-synchronization)
 9. [Perception sensors (deferred)](#9-perception-sensors-deferred)
 10. [Bill of materials](#10-bill-of-materials)
-11. [Sources](#11-sources)
+11. [Decision log](#11-decision-log)
+12. [Sources](#12-sources)
 
 ---
 
@@ -51,13 +52,13 @@ Table I lists the selected component for each layer, its cost and its runner-up,
 | Actuators (×12) | SteadyWin GIM8108-8 with GDS68 CAN driver | $229.99 each regular, $213.99 on sale; $2,759.88 for 12 at the regular price | Unitree GO-M8010-6 ($369 each, backordered) |
 | Leg and hub MCUs (×5) | Teensy 4.1 | $31.50 each, $157.50 for 5 | STM32 Nucleo-H753ZI ($27.59) |
 | Actuator bus | Classic CAN at 1 Mb/s, one actuator per Teensy CAN port | $3.95 per transceiver, 12 needed | Two actuators on one port with joint commands at 500 Hz |
-| MCU software | Zephyr RTOS 4.5, firmware in C++20 | $0 | Bare-metal Teensyduino core |
+| MCU software | Zephyr RTOS 4.4.0, firmware in C++20 | $0 | Bare-metal Teensyduino core |
 | Link to the computer | 100 Mb/s Ethernet with UDP through an 8-port gigabit switch | $44.49 | Full-duplex RS-485 through the hub |
 | Time sync | 1 kHz sync wire from the hub to each leg | ~$0 | PTP (IEEE 1588) over the same Ethernet |
 | Body IMU | TDK ICM-42688-P on SPI | $88 breakout | Bosch BMI088 ($51) |
 | Central computer | NVIDIA Jetson Orin Nano Super, or an x86 laptop on the tether for the first milestone | $399 (laptop: existing) | Raspberry Pi 5 8 GB ($180) |
 | Computer software | PREEMPT_RT Linux and plain C++20 | $0 | Xenomai 4 |
-| Development environment | VS Code, CMake presets, Ninja, GCC, Zephyr SDK (Development Environment page) | $0 | CLion with the same presets |
+| Development environment | VS Code, CMake presets, Ninja, GCC, Zephyr SDK | $0 | CLion with the same presets |
 
 Listed hardware for the first milestone: **$3,496.27** with the Jetson (Table XV), before the frame, boards, power parts and test fixtures.
 
@@ -120,6 +121,9 @@ flowchart TB
 - **The switch** connects the five Teensy boards and the computer, leaving two ports for a laptop and a later lidar.
 - **The central computer** runs state estimation, balance and gait.
 
+> [!NOTE]
+> **Under review:** the number of Teensy boards per leg, one as shown here or four. Four per leg needs each board's role defined first, and changes the switch ports, the sync wiring, the latency budget (section 8.4) and the parts list (section 10). Until that is decided, this page assumes one board per leg.
+
 ---
 
 ## 4. Timing requirements and the actuator bus
@@ -131,7 +135,7 @@ A control loop reads sensors, computes a command and applies it at a fixed rate.
 | Function | Typical rate | Jitter budget | Runs on |
 | --- | --- | --- | --- |
 | Motor current loop (FOC) | 10–40 kHz | < 1 µs | Actuator driver |
-| Sync pulse | 1 kHz | < 1 µs skew between legs | Hub timer output → leg timer input capture |
+| Sync pulse | 1 kHz | < 1 µs skew between legs | Hub timer output → leg edge timestamp in a top-priority interrupt (section 8.5) |
 | Joint impedance control | 1 kHz | < 50 µs | Leg MCU, highest-priority task |
 | Actuator bus exchange | 1 kHz | < 50 µs | Leg MCU ↔ its 3 actuators |
 | Leg ↔ computer packets | 1 kHz | < 50 µs | Ethernet UDP (section 8) |
@@ -150,7 +154,7 @@ A control loop reads sensors, computes a command and applies it at a fixed rate.
 
 Actuators are selected first because they set the robot's size and dominate its cost. Because every controller is custom, the actuator must include a field-oriented-control driver that accepts torque, position and gain commands and reports position, velocity and torque. A low gear ratio keeps the joint back-drivable, so the leg absorbs impacts and contact forces can be estimated from motor current. The ratings weigh torque per dollar against back-drivability.
 
-The selected actuator is the SteadyWin GIM8108-8 with its GDS68 CAN driver: 22 N·m at stall, 7.5 N·m rated, 396 g and an 8:1 planetary gear [2]. At the regular price of $229.99 it costs about $10.45 per newton-meter of peak torque, the lowest of the back-drivable actuators evaluated [3]. Three facts must be settled before twelve are ordered. The seller lists its driver variants as sold out, with pre-orders shipped from China in 8–15 business days [3]. The GDS68 accepts 12–56 V [2], which sets the motor-bus voltage (Power System page, section 3). No CAN protocol document has been found; one user configures the motor with ODrive's odrivetool and an "MIT control" input mode [4], so the command format in section 8.2 is an assumption until the seller's manual is obtained. A dual-encoder option is sold [3]; whether it reports the absolute joint angle at power-up decides whether the robot needs a homing routine.
+The selected actuator is the SteadyWin GIM8108-8 with its GDS68 CAN driver: 22 N·m at stall, 7.5 N·m rated, 396 g and an 8:1 planetary gear [2]. At the regular price of $229.99 it costs about $10.45 per newton-meter of peak torque, the lowest of the back-drivable actuators evaluated [3]. Three facts must be settled before twelve are ordered. The seller lists its driver variants as sold out, with pre-orders shipped from China in 8–15 business days [3]. The GDS68 accepts 12–56 V [2], which sets the motor-bus voltage; the bench supply stays at or below 48 V (section 11). No CAN protocol document has been found; one user configures the motor with ODrive's odrivetool and an "MIT control" input mode [4], so the command format in section 8.2 is an assumption until the seller's manual is obtained. A dual-encoder option is sold [3]; whether it reports the absolute joint angle at power-up decides whether the robot needs a homing routine.
 
 **TABLE III: Integrated actuators**
 
@@ -200,7 +204,7 @@ Industrial attitude modules such as the Xsens MTi series were also considered an
 
 ### 6.3 RTOS for the microcontrollers
 
-A real-time operating system (RTOS) guarantees bounded response times, so a 1 kHz joint controller is always dispatched within a known worst-case delay. Zephyr 4.5.0, released on October 28, 2026, is selected; the next long-term-support release, 4.6, is planned for April 2027 [20]. Its Teensy 4 board support includes the CAN controllers and the Ethernet controller, with the console on pins 0 and 1 and no debugger support [21]. It adds preemptive threads, logging, a shell, tracing and a BSD-socket network stack [22] under the Apache 2.0 license. The firmware can be written in C++20, selected with one configuration option [23], with exceptions, run-time type information and the standard library available but not std::thread or std::mutex [24]. The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [25].
+A real-time operating system (RTOS) guarantees bounded response times, so a 1 kHz joint controller is always dispatched within a known worst-case delay. Zephyr 4.4.0 is selected and pinned by the project's installer scripts; 4.5.0 was released on October 28, 2026, and the next long-term-support release, 4.6, is planned for April 2027 [20]. Its Teensy 4 board support includes the CAN controllers and the Ethernet controller, with no debugger support [21]. The board's default console UART shares its pins with the second CAN port (see the pin table in [21]), so the firmware sends its console to the USB port instead. It adds preemptive threads, logging, a shell, tracing and a BSD-socket network stack [22] under the Apache 2.0 license. The firmware can be written in C++20, selected with one configuration option [23], with exceptions, run-time type information and the standard library available but not std::thread or std::mutex [24]. The Zephyr software development kit (SDK) provides the cross-compiler on Linux, macOS and Windows [25].
 
 The Teensy port of Zephyr is less widely used than PJRC's Teensyduino core, whose libraries do not run under Zephyr. The firmware therefore has a go/no-go gate: if test stage 0 cannot meet the jitter and network budgets after the first bring-up, the firmware moves to the bare-metal Teensyduino core.
 
@@ -208,14 +212,14 @@ The Teensy port of Zephyr is less widely used than PJRC's Teensyduino core, whos
 
 | RTOS | License and cost | Teensy 4.1 support | Advantages | Disadvantages | Rating |
 | --- | --- | --- | --- | --- | --- |
-| Zephyr 4.5 [20] | Apache 2.0, free | Official board; CAN and Ethernet supported; no debugger [21] | Threads, logging, shell, tracing, CAN and socket APIs; C++20 | Steep learning curve (Kconfig, devicetree, west); less-used port; Teensyduino libraries unavailable | ●●● |
+| Zephyr 4.4 [20] | Apache 2.0, free | Official board; CAN and Ethernet supported; no debugger [21] | Threads, logging, shell, tracing, CAN and socket APIs; C++20 | Steep learning curve (Kconfig, devicetree, west); less-used port; Teensyduino libraries unavailable | ●●● |
 | Bare metal (Teensyduino core) | Free | Native; every Teensy library works | Lowest jitter; best-known path on this board | All scheduling designed by hand; QNEthernet stack is AGPL-3.0 [26] | ●●○ fallback |
 | FreeRTOS [27] | MIT, free | Community port | Small, well-documented kernel; runs beside the Teensyduino libraries | Port lacks thread-safe Teensy drivers; no logging or networking of its own | ●●○ |
 | Apache NuttX [28] | Apache 2.0, free | Official board; CAN on all 3 ports | POSIX threads; used by PX4 | Separate Unix-style build, outside the CMake presets | ●●○ |
 
 ThreadX, ChibiOS, QP, RTEMS, RT-Thread, µC/OS-III, embOS, Mbed OS and certified commercial kernels were also considered and rejected for lacking a Teensy port, for license terms, or for cost.
 
-Whatever the kernel, the firmware should drive the control loop from a hardware timer, allocate memory statically, notify tasks quickly from CAN and IMU interrupts, save floating-point context in every task, and put the motors into a safe state from a watchdog and a fault handler.
+Whatever the kernel, the firmware should drive the control loop from a hardware timer, allocate memory statically, notify tasks quickly from CAN and IMU interrupts, save floating-point context in every task (in Zephyr, `CONFIG_FPU` and `CONFIG_FPU_SHARING`, because the Teensy 4.1 board does not enable the floating-point unit by default), and put the motors into a safe state from a watchdog and a fault handler.
 
 ---
 
@@ -261,7 +265,7 @@ These building blocks replace an RTOS API on Linux:
 - Lock-free single-producer, single-consumer buffers (`std::atomic`) between threads.
 - `cyclictest` to measure the latency actually achieved.
 
-A minimal control thread, with the period read from the configuration rather than written as a constant (Software Architecture page, section 4):
+A minimal control thread, with the period read from the configuration rather than written as a constant:
 
 ```cpp
 #include <pthread.h>
@@ -400,7 +404,7 @@ static_assert(sizeof(JointState) == 9 && sizeof(JointCmd) == 10);
 static_assert(sizeof(LegState) == 55 && sizeof(LegCmd) == 40);
 ```
 
-The hub sends a similar packet with the body IMU, bus voltage and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mb/s each way per leg on the wire, about 1% of a 100 Mb/s link (calculated). This header lives in the shared `common/` folder used by both the Teensy and computer builds (Development Environment page, section 3).
+The hub sends a similar packet with the body IMU, bus voltage and e-stop state. The computer groups the five incoming packets by `tick`, and each leg can tell from the `tick` in a command how many pulses old it is. At 1 kHz, one 55-byte state and one 40-byte command come to about 1 Mb/s each way per leg on the wire, about 1% of a 100 Mb/s link (calculated). This header is meant to live in one shared folder compiled by both the Teensy and computer builds, so that a change cannot reach one side only; that folder does not exist in the code repository yet.
 
 ### 8.3 Link options
 
@@ -468,12 +472,12 @@ Each processor keeps time with its own crystal, typically within about ±20 part
 The selected method is the hub's 1 kHz sync wire, with the pulse number (`tick`) carried in every packet:
 
 1. The hub's timer toggles an output pin every 1 ms by output compare, with no software in the timing path.
-2. Each leg's timer captures the edge by input capture and starts its cycle from a top-priority interrupt.
+2. Each leg receives the edge as a top-priority interrupt, stamps it with its 600 MHz cycle counter and starts its cycle. Zephyr 4.4.0 has no timer-capture interface, so the edge is taken as a GPIO interrupt; Zephyr 4.5.0 adds an experimental one (`CONFIG_COUNTER_CAPTURE`) that would stamp the edge in hardware with a GPT timer.
 3. Each leg counts pulses and puts the count in the `tick` field of every packet, so the computer groups packets by tick.
 4. If pulses stop for 3–5 ms, the legs fall back to their own timers, switch to damping and set a fault flag.
 5. The hub sends its tick with the IMU packet, and the computer fits a running line between tick and its own clock.
 
-The sync signal runs on a twisted pair, driven differentially with an RS-485 transceiver at each end, and the input pin's hysteresis is enabled, so that motor noise cannot produce a false edge. The Teensy's 150 MHz timers step every 6.7 ns, and the Cortex-M7 enters an interrupt in 12 cycles (20 ns at 600 MHz), so the expected skew between legs is tens of nanoseconds; the requirement is below 1 µs (Requirements page, CTL-03).
+The sync signal runs on a twisted pair, driven differentially with an RS-485 transceiver at each end, and the input pin's hysteresis is enabled, so that motor noise cannot produce a false edge. The cycle counter steps every 1.7 ns, and the Cortex-M7 enters an interrupt in 12 cycles (20 ns at 600 MHz), so the expected skew between legs is tens of nanoseconds, provided no other interrupt delays the sync interrupt; Zephyr's devicetree gives most interrupts on this chip the same default priority, so the others are lowered. The requirement is below 1 µs, and the skew is measured in test stage 0.
 
 **TABLE XIV: Time-synchronization methods**
 
@@ -489,13 +493,13 @@ PTP would remove the wire and could later put a lidar on the same clock, but no 
 
 ## 9. Perception sensors (deferred)
 
-Perception is outside the first milestone. The October 31, 2026 study, kept in the wiki history, recommended the Unitree L2 lidar ($419 [53]) with a built-in IMU and the RealSense D435i depth camera ($351.11 [54]); the Livox Mid-360 ($979 [55]) was the runner-up for outdoor work or PTP time synchronization. Both lidars need less than 25 Mb/s, so they fit a spare port of the switch. Prices and products should be checked again when perception starts. Until then, the frame reserves a top-front mount and the power design reserves 15 W (Mechanical Design page, section 6).
+Perception is outside the first milestone. The October 31, 2026 study, kept in the wiki history, recommended the Unitree L2 lidar ($419 [53]) with a built-in IMU and the RealSense D435i depth camera ($351.11 [54]); the Livox Mid-360 ($979 [55]) was the runner-up for outdoor work or PTP time synchronization. Both lidars need less than 25 Mb/s, so they fit a spare port of the switch. Prices and products should be checked again when perception starts. Until then, the frame reserves a top-front mount and the power design reserves 15 W.
 
 ---
 
 ## 10. Bill of materials
 
-Table XV lists the priced hardware of the first milestone. Items whose design is not yet chosen are listed below the table and are estimated on the Plan and Status page.
+Table XV lists the priced hardware of the first milestone. Items whose design is not yet chosen are listed below the table; their costs are still to be estimated.
 
 **TABLE XV: Priced hardware for the first milestone**
 
@@ -515,7 +519,25 @@ All software in this plan is free for a research team. MSVC is free through Visu
 
 ---
 
-## 11. Sources
+## 11. Decision log
+
+Decisions are recorded here with the date and the reason, newest first. This log moved here from the removed Plan and Status page on November 3, 2026.
+
+**TABLE XVI: Decision log**
+
+| Date | Decision | Reason | Pages affected |
+| --- | --- | --- | --- |
+| November 3, 2026 | Plan and Status page removed; its open questions and checklist items moved to the TODO lists of the pages they belong to; pages other than Home and this one become TODO lists until the team reaches their stage | A three-person team keeps one place for each fact and writes each page when the work starts | All pages |
+| November 3, 2026 | Firmware on Zephyr 4.4.0 in C++20, with the hardware floating-point unit enabled and the console on the USB port | Matches the installer scripts and the leg firmware; C++20 is shared with the computer code; the board leaves the floating-point unit off by default; the default console pins are shared with the second CAN port | Trade Study, Development Environment, Electronics, Software Architecture |
+| November 3, 2026 | Sync edge taken as a top-priority GPIO interrupt and stamped with the cycle counter | Zephyr 4.4.0 has no timer-capture interface; 4.5.0 adds an experimental one | Trade Study, Electronics |
+| November 1, 2026 | Proposed: wiki cut to the first milestone; Signal Processing merged into Software Architecture; perception, battery and advanced control deferred | Keep the wiki to what the first milestone needs, with one place for each fact | All pages |
+| November 1, 2026 | Proposed: one actuator per Teensy CAN port | Three actuators on one 1 Mb/s bus take 0.67–0.81 ms of each 1 ms cycle | Trade Study, Electronics, Requirements |
+| November 1, 2026 | Proposed: bench supply at or below 48 V | GDS68 driver rated 12–56 V; margin for regeneration | Power System, Requirements |
+| October 31, 2026 | Wiki divided into separate pages | Keep each page focused | All pages |
+
+---
+
+## 12. Sources
 
 Numbers in square brackets on this page refer to the sources below, numbered in order of first citation. Prices were checked between October 29 and November 1, 2026.
 
@@ -541,9 +563,9 @@ Numbers in square brackets on this page refer to the sources below, numbered in 
 | 18 | BMI088 I2C breakout (Tindie) | $51 price | https://www.tindie.com/products/bobbiebots/bmi088-i2c-breakout-castellated-pin-version/ |
 | 19 | BNO085 breakout (Adafruit) | $29.50 price | https://www.adafruit.com/products/4754 |
 | 20 | Releases (Zephyr Project) | Zephyr 4.5.0 released October 28, 2026; long-term-support release 4.6 planned for April 2027 | https://docs.zephyrproject.org/latest/releases/index.html |
-| 21 | Teensy 4 board documentation (Zephyr Project) | FlexCAN and ENET supported; console on pins 0 and 1; flashing with west flash after pressing the button; debugging not supported | https://docs.zephyrproject.org/latest/boards/pjrc/teensy4/doc/index.html |
+| 21 | Teensy 4 board documentation (Zephyr Project) | FlexCAN and ENET supported; pin table, including the default console UART; flashing with west flash after pressing the button; debugging not supported | https://docs.zephyrproject.org/latest/boards/pjrc/teensy4/doc/index.html |
 | 22 | BSD sockets (Zephyr Project) | Socket API for UDP, TCP and packet sockets | https://docs.zephyrproject.org/latest/services/connectivity/networking/api/sockets.html |
-| 23 | C++ library Kconfig, v4.5.0 (GitHub, Zephyr Project) | Language standards C++98 to C++26 selectable; C++11 is the default | https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/lib/cpp/Kconfig |
+| 23 | C++ library Kconfig, v4.4.0 (GitHub, Zephyr Project) | Language standards C++98 to C++23 selectable; C++11 is the default | https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/lib/cpp/Kconfig |
 | 24 | C++ language support (Zephyr Project) | Exceptions, RTTI and the full standard library supported; std::thread and std::mutex not supported | https://docs.zephyrproject.org/latest/develop/languages/cpp/index.html |
 | 25 | Zephyr SDK 1.0.1 release (NewReleases) | GCC 14.3.0 and LLVM 19.1.7; Linux, macOS (AArch64) and Windows hosts | https://newreleases.io/project/github/zephyrproject-rtos/sdk-ng/release/v1.0.1 |
 | 26 | QNEthernet (GitHub) | Bare-metal Teensy network stack; AGPL-3.0 license | https://github.com/ssilverman/QNEthernet |
