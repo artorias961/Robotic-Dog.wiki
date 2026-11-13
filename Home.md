@@ -2,15 +2,6 @@ Welcome to the Robotic-Dog wiki!
 
 Robotic-Dog is a quadruped robot whose software is written in plain C++, without the Robot Operating System (ROS).
 
-**First milestone:** the robot stands, walks statically and trots at 0.5 m/s indoors while hanging from a gantry, with power and commands carried by a tether. Every page is scoped to this milestone.
-
-**Key choices**
-
-- **Development environment:** Visual Studio Code with CMake and Ninja on Windows or Linux, using portable compilers kept in the [code repository](https://github.com/artorias961/Robotic-Dog): WinLibs MinGW-w64 GCC in `tools/mingw64` on Windows and xPack GCC in `tools/linux-x64` on Linux
-- **Compilers:** GCC for the computer and the Zephyr SDK 1.0.1 for the firmware
-- **Firmware:** Zephyr 4.4.0 real-time operating system (RTOS) on Teensy 4.1 boards, written in C++20 ([why Zephyr was selected](01-%E2%80%90-Trade-Study#63-rtos-for-the-microcontrollers))
-- **Leg firmware code:** the [Robotic-Dog-Leg](https://github.com/artorias961/Robotic-Dog-Leg) repository, included in the code repository as `submodule/legs`; its [wiki](https://github.com/artorias961/Robotic-Dog-Leg/wiki) explains how to install Zephyr and flash a Teensy
-- **Computer software:** C++20 on PREEMPT_RT Linux ([decision log](01-%E2%80%90-Trade-Study#11-decision-log))
 
 ## Pages
 
@@ -18,6 +9,7 @@ The Trade Study is the reference for the design. Pages marked **TODO** are to-do
 
 | Page | What it covers | Status |
 | --- | --- | --- |
+| [00 ‐ Software Requirements](00-%E2%80%90-Software-Requirements) | Software installation for the main repository, leg firmware, and electrical submodule | Current |
 | [01 ‐ Trade Study](01-%E2%80%90-Trade-Study) | Component choices with their main alternatives, timing, communication, latency budget, bill of materials and decision log | Current |
 | [02 ‐ Development Environment](02-%E2%80%90-Development-Environment) | VS Code, CMake presets, compilers, C++ standards and Zephyr firmware tools | TODO |
 | [03 ‐ Requirements](03-%E2%80%90-Requirements) | Requirements of the first milestone, each with a value and how it is checked | TODO |
